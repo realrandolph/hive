@@ -7,8 +7,11 @@ hive_shell_quote() {
 # Xpra 3.x interpolates --start-child into its SSH bootstrap shell.
 # Send the complex command as a script instead; Xpra only sees a simple path.
 hive_write_launch_script() {
-    local command="$1" dbus_file="$2" body
+    local command="$1" dbus_file="$2" body pid_file="${3:-}"
     printf '%s\n' '#!/bin/sh' 'rm -f -- "$0"'
+    if [[ -n "$pid_file" ]]; then
+        printf 'umask 077\nprintf "%%s\\n" "$$" > %s\n' "$(hive_shell_quote "$pid_file")"
+    fi
     if [[ -n "$dbus_file" ]]; then
         body='printf %s "$DBUS_SESSION_BUS_ADDRESS" > '"$(hive_shell_quote "$dbus_file")"'; exec '"$command"
         printf 'exec dbus-run-session -- sh -c %s\n' "$(hive_shell_quote "$body")"
@@ -16,15 +19,35 @@ hive_write_launch_script() {
         printf 'exec %s\n' "$command"
     fi
 }
-run_on_worker() {
+run_on_worker() (
     set +euo pipefail
     local WORKER="${1:-}"
     local TARGET="${2:-}"
     local FREE_DISP=""
 
-    local LOG
-    LOG=$(mktemp /tmp/run-on-worker.XXXXXX.log)
-    trap 'rm -f "$LOG"' EXIT
+    local LOG BRIDGE_PID="" XPRA_PID="" REMOTE_SESSION=""
+    LOG=$(mktemp /tmp/run-on-worker.XXXXXX.log) || exit 1
+
+    # A subshell keeps the cleanup trap and its local variables alive together.
+    cleanup_launch() {
+        trap - EXIT
+        if [[ -n "$BRIDGE_PID" ]]; then
+            kill "$BRIDGE_PID" 2>/dev/null || true
+            wait "$BRIDGE_PID" 2>/dev/null || true
+        fi
+        if [[ -n "$XPRA_PID" ]]; then
+            kill "$XPRA_PID" 2>/dev/null || true
+            wait "$XPRA_PID" 2>/dev/null || true
+        fi
+        if [[ "$REMOTE_SESSION" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ ]]; then
+            timeout 5 ssh -o BatchMode=yes -o ConnectTimeout=3 "$WORKER" "rm -rf -- $REMOTE_SESSION" >/dev/null 2>&1 || true
+        fi
+        rm -f "$LOG"
+    }
+    trap cleanup_launch EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
 
     show_error() {
         local msg="$1"
@@ -215,30 +238,53 @@ run_on_worker() {
     ssh "$WORKER" "command -v gtk3-nocsd >/dev/null" && CMD="gtk3-nocsd $CMD"
     ssh "$WORKER" "[ -e /dev/dxg ]" && CMD="env GALLIUM_DRIVER=d3d12 $CMD"
 
-    # Transfer a small, private launch script via SSH. The script removes
-    # itself once started, and the EXIT trap removes it on launch failure.
+    # Each launch owns a private directory, avoiding stale bus addresses when
+    # a display number is reused. Existing workers need no new installation.
     local DBUS_FILE="" REMOTE_LAUNCH
+    REMOTE_SESSION=$(ssh "$WORKER" 'mktemp -d /tmp/hive-launch.XXXXXXXXXX') || show_error "Could not create remote launcher."
+    if [[ ! "$REMOTE_SESSION" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ ]]; then
+        show_error "Invalid remote launcher directory: $REMOTE_SESSION"
+    fi
+    REMOTE_LAUNCH="$REMOTE_SESSION/start.sh"
     if ssh "$WORKER" "command -v dbus-run-session >/dev/null"; then
-        DBUS_FILE="/tmp/hive-dbus-${FREE_DISP}"
+        DBUS_FILE="$REMOTE_SESSION/bus"
     fi
-    REMOTE_LAUNCH=$(ssh "$WORKER" 'mktemp /tmp/hive-launch.XXXXXXXXXX') || show_error "Could not create remote launcher."
-    if [[ ! "$REMOTE_LAUNCH" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ ]]; then
-        show_error "Invalid remote launcher path: $REMOTE_LAUNCH"
-    fi
-    trap 'ssh -o ConnectTimeout=3 "$WORKER" "rm -f -- $REMOTE_LAUNCH" >/dev/null 2>&1; rm -f "$LOG"' EXIT
-    if ! hive_write_launch_script "$CMD" "$DBUS_FILE" | ssh "$WORKER" "cat > $REMOTE_LAUNCH"; then
+    if ! hive_write_launch_script "$CMD" "$DBUS_FILE" "$REMOTE_SESSION/pid" | ssh "$WORKER" "cat > $REMOTE_LAUNCH"; then
         show_error "Could not transfer remote launcher."
     fi
-    # 2 & 3. Start local MPRIS media-key proxy + System Tray icon bridge
-    local BRIDGE_PID=""
-    python3 "$HIVE_LIB_DIR/media_bridge.py" "$WORKER" "$FREE_DISP" "$BIN" "${ICON_PATH:-application-x-executable}" >/dev/null 2>&1 &
-    BRIDGE_PID=$!
-    trap 'kill "$BRIDGE_PID" 2>/dev/null || true; ssh -o ConnectTimeout=3 "$WORKER" "rm -f -- $REMOTE_LAUNCH" >/dev/null 2>&1; rm -f "$LOG"' EXIT
 
     local XPRA_ARGS=(--ssh="ssh" --start-child="sh $REMOTE_LAUNCH" --exit-with-children --system-tray=yes)
     [[ -n "$ICON_PATH" ]] && XPRA_ARGS+=(--window-icon="$ICON_PATH")
 
-    if ! xpra start "ssh://${WORKER}/${FREE_DISP}" "${XPRA_ARGS[@]}"; then
-        grep -q "Xpra .* server version" "$LOG" || show_error "Xpra failed to launch '$CMD' on $WORKER (display :${FREE_DISP})."
+    # Wait for a real client/server handshake, not just an Xpra client process.
+    xpra start "ssh://$WORKER/$FREE_DISP" "${XPRA_ARGS[@]}" &
+    XPRA_PID=$!
+    local deadline=$((SECONDS + 60))
+    while kill -0 "$XPRA_PID" 2>/dev/null; do
+        if grep -q 'Xpra .* server version' "$LOG"; then
+            break
+        fi
+        if (( SECONDS >= deadline )); then
+            kill "$XPRA_PID" 2>/dev/null || true
+            show_error "Xpra did not connect within 60 seconds."
+        fi
+        sleep 0.2
+    done
+    if kill -0 "$XPRA_PID" 2>/dev/null && grep -q 'Xpra .* server version' "$LOG"; then
+        python3 "$HIVE_LIB_DIR/media_bridge.py" "$WORKER" "$FREE_DISP" "$BIN" "${ICON_PATH:-application-x-executable}" "$REMOTE_SESSION" "$XPRA_PID" >/dev/null 2>&1 &
+        BRIDGE_PID=$!
     fi
-}
+    local status
+    wait "$XPRA_PID"
+    status=$?
+    XPRA_PID=""
+    if [[ -n "$BRIDGE_PID" ]]; then
+        kill "$BRIDGE_PID" 2>/dev/null || true
+        wait "$BRIDGE_PID" 2>/dev/null || true
+        BRIDGE_PID=""
+    fi
+    if ! grep -q 'Xpra .* server version' "$LOG"; then
+        show_error "Xpra failed to launch '$CMD' on $WORKER (display :$FREE_DISP)."
+    fi
+    return "$status"
+)

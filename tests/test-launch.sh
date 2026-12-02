@@ -21,10 +21,18 @@ export HIVE_TEST_OUTPUT="$tmp/output"
 file="$tmp/a file's name.png"
 for bus in "$tmp/dbus" ''; do
     script="$tmp/launch.sh"
-    hive_write_launch_script "test-app $(hive_shell_quote "$file")" "$bus" > "$script"
+    hive_write_launch_script "test-app $(hive_shell_quote "$file")" "$bus" "$tmp/pid" > "$script"
     sh -n "$script"
     sh "$script"
     test ! -e "$script"
+    grep -Eq '^[0-9]+
+    test "$(cat "$HIVE_TEST_OUTPUT")" = "$file"
+    if [[ -n "$bus" ]]; then
+        test "$(cat "$bus")" = 'unix:path=/tmp/test-bus'
+    fi
+done
+echo 'Remote launch quoting checks passed.'
+ "$tmp/pid"
     test "$(cat "$HIVE_TEST_OUTPUT")" = "$file"
     if [[ -n "$bus" ]]; then
         test "$(cat "$bus")" = 'unix:path=/tmp/test-bus'
