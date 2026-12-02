@@ -18,25 +18,27 @@ cd hive
 
 Open a new terminal after installation. If `hive` is not found, run `source ~/.bashrc` or use `~/.local/bin/hive`.
 
-**On the worker:** enable SSH (on Linux with systemd):
+**On the worker:** download or copy [`setup-worker.sh`](setup-worker.sh) to the worker and run it as your normal Linux user:
 
 ```bash
-sudo apt update
-sudo apt install -y openssh-server
-sudo systemctl enable --now ssh
-hostname -I
+bash setup-worker.sh
 ```
 
-For WSL2 without systemd, use `sudo service ssh start` instead. If necessary, allow SSH through the firewall and configure Windows networking so the Mint computer can reach the worker's SSH port. See also the optional [worker setup script](setup-worker.sh).
+That's all you need to run on the worker. The script installs the required software, starts SSH, configures the firewall if needed, and prints the exact registration command for your Mint computer.
 
-**Back on Mint:** register your worker using its IP address and Linux username. Replace the example values with yours.
+**Back on Mint:** run the registration command printed by the worker. It will look something like this:
 
 ```bash
 hive add-worker office 192.168.1.50 alice
+```
+
+Hive connects the computers using SSH. You may be asked for the worker's login and sudo passwords. To try it out:
+
+```bash
 hive run worker-office eog
 ```
 
-Hive copies your SSH key and installs the worker's required software. You may be asked for the worker's login and sudo passwords. The example opens the worker's image viewer on your Mint desktop.
+This opens the worker's image viewer on your Mint desktop.
 
 ## Everyday use
 
@@ -54,11 +56,11 @@ If an application is missing, Hive can offer to install it using a supported pac
 
 ## Important to know
 
-Files are copied to the worker, not shared live. Edits made remotely are not automatically copied back. Only register computers you trust. Installation uses sudo, updates desktop shortcuts and Cinnamon's resize-border setting, and worker provisioning may change image-file associations and patch an Xsession script. WSL2 support depends on SSH reachability and available graphics drivers.
+Files are copied to the worker, not shared live. Edits made remotely are not automatically copied back. Only register computers you trust. Installation uses sudo, updates desktop shortcuts and Cinnamon's resize-border setting, and worker provisioning may change image-file associations and patch an Xsession script. For WSL2, the Linux environment must already be reachable over the network from Mint; Windows-side networking or firewall configuration may be necessary.
 
 ## For developers
 
-`hive.sh` is the command-line entry point; `lib/hive/` contains launch, installation, worker registration, desktop integration and media bridge modules. `setup-worker.sh` is an optional standalone worker setup script. The old installed commands `run-on-worker` and `sync-worker-actions` remain aliases.
+`hive.sh` is the command-line entry point; `lib/hive/` contains launch, installation, worker registration, desktop integration and media bridge modules. `setup-worker.sh` prepares a worker and prints its registration command. The old installed commands `run-on-worker` and `sync-worker-actions` remain aliases.
 
 Run `bash tests/check.sh` for syntax and basic command checks. Real GUI forwarding requires a configured worker.
 
