@@ -25,14 +25,11 @@ jobs:
           test -x "$RUNNER_TEMP/hive-archive-check/hive-linux.run"
           "$RUNNER_TEMP/hive-archive-check/hive-linux.run" --check
           bash ../tests/test-installer-launch.sh "$RUNNER_TEMP/hive-archive-check/hive-linux.run"
-          sha256sum hive-linux.run hive-linux.tar.gz > SHA256SUMS
+          sha256sum hive-linux.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: hive-linux-installer
-          path: |
-            dist/hive-linux.run
-            dist/hive-linux.tar.gz
-            dist/SHA256SUMS
+          path: dist/hive-linux.tar.gz
   release:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: smoke
@@ -59,5 +56,8 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists; leaving published assets unchanged."
           else
-            gh release create "$tag" dist/hive-linux.tar.gz dist/hive-linux.run dist/SHA256SUMS --target "$GITHUB_SHA" --title "$tag" --generate-notes --repo "$GITHUB_REPOSITORY"
+            # Reuse the README instructions verbatim so both stay in sync.
+            sed -n '/^## Getting started$/,/^## Everyday use$/{ /^## Everyday use$/d; p; }' README.md > "$RUNNER_TEMP/hive-release-notes.md"
+            test -s "$RUNNER_TEMP/hive-release-notes.md"
+            gh release create "$tag" dist/hive-linux.tar.gz --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/hive-release-notes.md" --repo "$GITHUB_REPOSITORY"
           fi

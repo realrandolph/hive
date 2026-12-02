@@ -8,17 +8,19 @@ You'll need a Linux Mint 22 or newer computer running Cinnamon (the **host**) an
 
 ### 1. Install Hive on your host
 
-Download `hive-linux.tar.gz` from [Releases](https://github.com/realrandolph/hive/releases/latest). Right-click the archive, choose **Extract Here**, then double-click `hive-linux.run` and choose **Run** if prompted. A terminal opens, shows progress and stays open with the result.
+Download **`hive-linux.tar.gz`** from the Assets section of the [latest release](https://github.com/realrandolph/hive/releases/latest). Open your Downloads folder in Nemo, right-click the archive and select **Extract Here**. Open the extracted folder if one is created, double-click `hive-linux.run`, and choose **Run** or **Run in Terminal** if prompted.
 
-If your file manager is configured to display scripts instead of running them, open a terminal in the extracted folder and run:
+The installer opens a terminal. Enter your Linux password when prompted (the characters will not appear), wait for the installation result, then press Enter to close the window if prompted.
+
+If double-clicking opens a text editor instead, right-click the extracted installer's folder, select **Open in Terminal**, and run:
 
 ```bash
 bash hive-linux.run
 ```
 
-This also upgrades an existing installation while keeping your registered workers. Run it as your normal user, not with sudo.
+Run as your normal user, not with sudo. The same installer upgrades an existing installation without losing registered workers.
 
-Open a new terminal and check that Hive is installed:
+Open a new terminal and check the installation:
 
 ```bash
 hive --help
@@ -28,13 +30,13 @@ If Hive isn't found, run `source ~/.bashrc` and try again.
 
 ### 2. Set up a worker
 
-Copy the extracted `hive-linux.run` to the worker and run:
+Copy the downloaded `hive-linux.tar.gz` to the worker's Linux home folder. On the worker, open a terminal in that folder and run this single command:
 
 ```bash
-bash hive-linux.run --worker
+tar -xzf hive-linux.tar.gz && bash hive-linux.run --worker
 ```
 
-That's it. The installer sets up the worker and prints the command to register it on your host.
+The installer requests your password, prepares the worker and prints the exact command to run on your host.
 
 ### 3. Connect and test
 
@@ -77,6 +79,6 @@ cd hive
 
 On the worker, copy [`setup-worker.sh`](setup-worker.sh) and run `bash setup-worker.sh` instead of the release installer. Continue with step 3.
 
-To build the installer yourself, run `bash packaging/build.sh` from the repository. The outputs are `dist/hive-linux.tar.gz` (preserves executable permissions) and `dist/hive-linux.run`. Run `bash tests/check.sh` for development checks.
+To build the installer yourself, run `bash packaging/build.sh` from the repository. The release package is `dist/hive-linux.tar.gz`, which preserves executable permissions. Run `bash tests/check.sh` for development checks.
 
 [AGPL-3.0 license](LICENSE).
