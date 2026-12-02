@@ -1,7 +1,7 @@
 install_host() {
     echo "==> Installing host dependencies (Xpra, SSH, and desktop integration)..."
     sudo apt-get update
-    sudo apt-get install -y xpra zenity openssh-client python3 python3-gi python3-dbus gir1.2-gtk-3.0 desktop-file-utils libnotify-bin
+    sudo apt-get install -y xpra zenity openssh-client rclone python3 python3-gi python3-dbus gir1.2-gtk-3.0 desktop-file-utils libnotify-bin
 
     mkdir -p "$BIN_DIR" "$NEMO_ACTION_DIR" "$LOCAL_APPS_DIR"
 

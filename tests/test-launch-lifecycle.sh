@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 tmp=$(mktemp -d)
-trap 'if [[ -s "$tmp/bridge.pid" ]]; then kill "$(cat "$tmp/bridge.pid")" 2>/dev/null || true; fi; if [[ -s "$tmp/session" ]]; then rm -rf "$(cat "$tmp/session")"; fi; rm -rf "$tmp"' EXIT
+trap 'if [[ -s "$tmp/share.pid" ]]; then kill "$(cat "$tmp/share.pid")" 2>/dev/null || true; fi; if [[ -s "$tmp/bridge.pid" ]]; then kill "$(cat "$tmp/bridge.pid")" 2>/dev/null || true; fi; if [[ -s "$tmp/session" ]]; then rm -rf "$(cat "$tmp/session")"; fi; rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 export HIVE_TEST_DIR="$tmp"
 export PATH="$tmp/bin:$PATH"
@@ -11,13 +11,19 @@ cat > "$tmp/bin/ssh" <<'MOCK'
 #!/bin/bash
 cmd="${@: -1}"
 case "$cmd" in
-    "command -v 'xeyes'"*) exit 0 ;;
+    "command -v 'xeyes'"*|"command -v 'test-viewer'"*) exit 0 ;;
+    'command -v sshfs '*) exit 0 ;;
+    'mountpoint -q /tmp/hive-launch.'*)
+        test -s "$HIVE_TEST_DIR/share.pid" && kill -0 "$(cat "$HIVE_TEST_DIR/share.pid")" 2>/dev/null ;;
+    'if mountpoint -q /tmp/hive-launch.'*) exit 0 ;;
+    *'MIME=$(xdg-mime query filetype '*)
+        printf 'test-viewer\n' ;;
     'for d in '*) echo 101 ;;
     'command -v gtk3-nocsd'*) exit 1 ;;
     '[ -e /dev/dxg ]') exit 1 ;;
     'command -v dbus-run-session'*) exit 1 ;;
     'mktemp -d /tmp/hive-launch.'*) d=$(bash -c "$cmd"); echo "$d" > "$HIVE_TEST_DIR/session"; echo "$d" ;;
-    'cat > /tmp/hive-launch.'*|'rm -rf -- /tmp/hive-launch.'*) exec bash -c "$cmd" ;;
+    'cat > /tmp/hive-launch.'*|'rm -f -- /tmp/hive-launch.'*) exec bash -c "$cmd" ;;
     'pid=$(cat /tmp/hive-launch.'*) printf '%s\n' "$cmd" > "$HIVE_TEST_DIR/remote-stop"; exit 0 ;;
     'tail -n 30 '*) exit 0 ;;
     *) exit 1 ;;
@@ -37,6 +43,11 @@ sleep 1.5
 MOCK
 cat > "$tmp/bin/python3" <<'MOCK'
 #!/bin/bash
+if [[ "$1" == */file_share.py ]]; then
+    printf '%s\n' "$@" > "$HIVE_TEST_DIR/share.args"
+    printf '%s\n' "$$" > "$HIVE_TEST_DIR/share.pid"
+    exec sleep 60
+fi
 if [[ "$1" == */media_bridge.py ]]; then
     echo "$$" > "$HIVE_TEST_DIR/bridge.pid"
     exec sleep 60
@@ -52,6 +63,7 @@ for arg; do
 done
 exit 0
 MOCK
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/rclone"
 chmod +x "$tmp/bin/"*
 export HOME="$tmp"
 mkdir -p "$HOME/.local/share/applications"
@@ -111,4 +123,20 @@ with subprocess.Popen(["bash", root + "/hive.sh", "run", "worker-test", "xeyes"]
         except ProcessLookupError:
             pass
 PY
+# A file launch must share the original parent, not copy a single file.
+rm -f "$tmp/bridge.pid"
+mkdir -p "$tmp/source folder"
+touch "$tmp/source folder/a image's name.png" "$tmp/source folder/neighbor.png"
+export HIVE_TEST_MODE=success
+timeout 15 bash "$root/hive.sh" run worker-test "$tmp/source folder/a image's name.png"
+test -s "$tmp/share.pid"
+grep -Fxq -- "$tmp/source folder" "$tmp/share.args"
+grep -Fxq -- "$(cat "$tmp/session")/files" "$tmp/share.args"
+if kill -0 "$(cat "$tmp/share.pid")" 2>/dev/null; then
+    echo 'File share survived client exit' >&2
+    exit 1
+fi
+test ! -e "$(cat "$tmp/session")"
+test -f "$tmp/source folder/neighbor.png"
+test -f "$tmp/source folder/a image's name.png"
 echo 'Launch lifecycle checks passed.'

@@ -57,4 +57,21 @@ if kill -0 "$app_pid" 2>/dev/null; then
     kill -KILL "$app_pid" 2>/dev/null || true
     exit 1
 fi
+# Worker-side mount cleanup runs even without a second SSH command.
+mkdir -p "$tmp/share-session/files"
+touch "$tmp/share-session/files/neighbor"
+cat > "$tmp/bin/mountpoint" <<'MOCK'
+#!/bin/sh
+test -d "$2"
+MOCK
+cat > "$tmp/bin/fusermount3" <<'MOCK'
+#!/bin/sh
+# Model an unmounted directory without touching the actual source file.
+mv "$2/neighbor" "$HIVE_TEST_OUTPUT.neighbor"
+MOCK
+chmod +x "$tmp/bin/mountpoint" "$tmp/bin/fusermount3"
+hive_write_launch_script "test-app $(hive_shell_quote "$file")" "" "$tmp/share-session/pid" "$tmp/share-session/files" > "$tmp/share-session/start.sh"
+sh "$tmp/share-session/start.sh"
+test ! -e "$tmp/share-session"
+test -f "$HIVE_TEST_OUTPUT.neighbor"
 echo 'Remote launch quoting and termination checks passed.'

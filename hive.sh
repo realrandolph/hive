@@ -46,7 +46,8 @@ EVERYDAY USE
   Right-click an app in the Cinnamon menu to run it on a worker.
   Right-click a file in Nemo and choose Run on... to select a worker or
   Local (Mint). Hive configures these menus automatically.
-  Files opened remotely are copied to the worker; edits are not synced back.
+  Files opened remotely use a temporary read-only mount of their original
+  directory. Browse neighboring files without copying the whole directory.
 
   Examples:
     hive run worker-office xeyes

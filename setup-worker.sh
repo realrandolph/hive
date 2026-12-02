@@ -3,7 +3,7 @@ set -euo pipefail
 
 echo "Installing SSH server, Xpra, and GUI dependencies..."
 sudo apt update
-sudo apt install -y openssh-server xpra gtk3-nocsd xdg-utils mesa-utils eog playerctl x11-apps
+sudo apt install -y openssh-server sshfs xpra gtk3-nocsd xdg-utils mesa-utils eog playerctl x11-apps
 
 # Ensure SSH service is running
 if command -v systemctl >/dev/null && systemctl is-system-running >/dev/null 2>&1; then

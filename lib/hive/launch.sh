@@ -7,11 +7,32 @@ hive_shell_quote() {
 # Xpra 3.x interpolates --start-child into its SSH bootstrap shell.
 # Send the complex command as a script instead; Xpra only sees a simple path.
 hive_write_launch_script() {
-    local command="$1" dbus_file="$2" body pid_file="${3:-}"
+    local command="$1" dbus_file="$2" body pid_file="${3:-}" share_mount="${4:-}"
     printf '%s\n' '#!/bin/sh' 'rm -f -- "$0"' 'umask 077'
     # Xpra terminates its tracked child, which is this supervisor. Run the
     # application and its private D-Bus daemon in a separate process group
     # so the supervisor can terminate both, including subprocesses.
+    if [[ -n "$share_mount" ]]; then
+        printf 'share_mount=%s\n' "$(hive_shell_quote "$share_mount")"
+        cat <<'CLEANUP'
+cleanup_share() {
+    cd /
+    if mountpoint -q "$share_mount"; then
+        if command -v fusermount3 >/dev/null; then
+            fusermount3 -uz "$share_mount" || return
+        else
+            fusermount -uz "$share_mount" || return
+        fi
+    fi
+    rmdir "$share_mount" 2>/dev/null || :
+    session_dir=${share_mount%/files}
+    rm -f -- "$session_dir/pid" "$session_dir/bus"
+    rmdir "$session_dir" 2>/dev/null || :
+}
+trap cleanup_share EXIT
+mountpoint -q "$share_mount" && cd -- "$share_mount" || exit 1
+CLEANUP
+    fi
     cat <<'SUPERVISOR'
 child=""
 stop_child() {
@@ -53,7 +74,7 @@ run_on_worker() (
     local TARGET="${2:-}"
     local FREE_DISP=""
 
-    local LOG BRIDGE_PID="" XPRA_PID="" REMOTE_SESSION=""
+    local LOG BRIDGE_PID="" XPRA_PID="" REMOTE_SESSION="" SHARE_PID="" SHARE_MOUNT=""
     LOG=$(mktemp /tmp/run-on-worker.XXXXXX.log) || exit 1
     exec 3>&2
 
@@ -77,8 +98,20 @@ run_on_worker() (
             kill "$XPRA_PID" 2>/dev/null || true
             wait "$XPRA_PID" 2>/dev/null || true
         fi
+        if [[ -n "$SHARE_PID" ]]; then
+            kill "$SHARE_PID" 2>/dev/null || true
+            wait "$SHARE_PID" 2>/dev/null || true
+        fi
+        if [[ -n "$SHARE_MOUNT" ]]; then
+            # Never recursively delete a mounted directory.
+            timeout 5 ssh -o BatchMode=yes -o ConnectTimeout=3 "$WORKER" "if mountpoint -q $SHARE_MOUNT; then if command -v fusermount3 >/dev/null; then fusermount3 -uz $SHARE_MOUNT; else fusermount -uz $SHARE_MOUNT; fi; fi; ! mountpoint -q $SHARE_MOUNT" >/dev/null 2>&1 || {
+                printf 'Hive: could not confirm directory unmount on %s.\n' "$WORKER" >&3
+                rm -f "$LOG"
+                return
+            }
+        fi
         if [[ "$REMOTE_SESSION" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ ]]; then
-            timeout 5 ssh -o BatchMode=yes -o ConnectTimeout=3 "$WORKER" "rm -rf -- $REMOTE_SESSION" >/dev/null 2>&1 || true
+            timeout 5 ssh -o BatchMode=yes -o ConnectTimeout=3 "$WORKER" "rm -f -- $REMOTE_SESSION/start.sh $REMOTE_SESSION/pid $REMOTE_SESSION/bus; rmdir $REMOTE_SESSION/files 2>/dev/null || :; rmdir $REMOTE_SESSION" >/dev/null 2>&1 || true
         fi
         rm -f "$LOG"
     }
@@ -116,14 +149,37 @@ run_on_worker() (
 
     exec > >(tee -a "$LOG") 2>&1
 
+    # Each launch owns a private directory, avoiding stale bus addresses when
+    # a display number is reused. Existing workers need no new installation.
+    REMOTE_SESSION=$(ssh "$WORKER" 'mktemp -d /tmp/hive-launch.XXXXXXXXXX') || show_error "Could not create remote launcher."
+    if [[ ! "$REMOTE_SESSION" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ ]]; then
+        show_error "Invalid remote launcher directory: $REMOTE_SESSION"
+    fi
     local CMD=""
     if [[ "$TARGET" == *.desktop && -f "$TARGET" ]]; then
         CMD=$(grep -m1 '^Exec=' "$TARGET" | sed 's/^Exec=//; s/ *%[fFuUdDnNickvm]//g')
     elif [[ -f "$TARGET" && ! -x "$TARGET" ]]; then
-        local REMOTE_DIR="/tmp/xpra-files"
-        local REMOTE_FILE="${REMOTE_DIR}/$(basename "$TARGET")"
-        ssh "$WORKER" "mkdir -p '$REMOTE_DIR'" || show_error "SSH connection to $WORKER failed."
-        scp -q "$TARGET" "${WORKER}:${REMOTE_FILE}" || show_error "Failed to copy $TARGET to $WORKER."
+        # Mount only the selected file's containing directory on the worker.
+        # The SFTP transport uses the existing outbound SSH connection.
+        local SOURCE_DIR REMOTE_FILE
+        SOURCE_DIR=$(cd -- "$(dirname -- "$TARGET")" && pwd -P) || show_error "Could not resolve the source directory."
+        SHARE_MOUNT="$REMOTE_SESSION/files"
+        REMOTE_FILE="$SHARE_MOUNT/$(basename -- "$TARGET")"
+        command -v rclone >/dev/null || show_error "Install the latest Hive host release (rclone is required for directory sharing)."
+        if ! ssh "$WORKER" 'command -v sshfs >/dev/null && test -c /dev/fuse && command -v mountpoint >/dev/null && (command -v fusermount3 >/dev/null || command -v fusermount >/dev/null)'; then
+            show_error "Directory sharing requires SSHFS and FUSE on $WORKER. Run sudo apt install -y sshfs on that worker."
+        fi
+        python3 "$HIVE_LIB_DIR/file_share.py" "$WORKER" "$SOURCE_DIR" "$SHARE_MOUNT" &
+        SHARE_PID=$!
+        local ready=false share_deadline=$((SECONDS + 25))
+        while kill -0 "$SHARE_PID" 2>/dev/null && (( SECONDS < share_deadline )); do
+            if timeout 3 ssh -o BatchMode=yes -o ConnectTimeout=2 "$WORKER" "mountpoint -q $SHARE_MOUNT && test -r $(hive_shell_quote "$REMOTE_FILE")"; then
+                ready=true
+                break
+            fi
+            sleep 0.2
+        done
+        $ready || show_error "Could not mount the source directory on $WORKER or read the selected file."
         local APP_CMD REMOTE_QUOTED
         REMOTE_QUOTED=$(hive_shell_quote "$REMOTE_FILE")
         APP_CMD=$(ssh "$WORKER" "
@@ -276,18 +332,12 @@ run_on_worker() (
     ssh "$WORKER" "command -v gtk3-nocsd >/dev/null" && CMD="gtk3-nocsd $CMD"
     ssh "$WORKER" "[ -e /dev/dxg ]" && CMD="env GALLIUM_DRIVER=d3d12 $CMD"
 
-    # Each launch owns a private directory, avoiding stale bus addresses when
-    # a display number is reused. Existing workers need no new installation.
     local DBUS_FILE="" REMOTE_LAUNCH
-    REMOTE_SESSION=$(ssh "$WORKER" 'mktemp -d /tmp/hive-launch.XXXXXXXXXX') || show_error "Could not create remote launcher."
-    if [[ ! "$REMOTE_SESSION" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ ]]; then
-        show_error "Invalid remote launcher directory: $REMOTE_SESSION"
-    fi
     REMOTE_LAUNCH="$REMOTE_SESSION/start.sh"
     if ssh "$WORKER" "command -v dbus-run-session >/dev/null"; then
         DBUS_FILE="$REMOTE_SESSION/bus"
     fi
-    if ! hive_write_launch_script "$CMD" "$DBUS_FILE" "$REMOTE_SESSION/pid" | ssh "$WORKER" "cat > $REMOTE_LAUNCH"; then
+    if ! (set -o pipefail; hive_write_launch_script "$CMD" "$DBUS_FILE" "$REMOTE_SESSION/pid" "$SHARE_MOUNT" | ssh "$WORKER" "cat > $REMOTE_LAUNCH"); then
         show_error "Could not transfer remote launcher."
     fi
 

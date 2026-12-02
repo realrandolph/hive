@@ -44,5 +44,6 @@ ln -s hive "$tmp/.local/bin/sync-worker-actions"
 python3 tests/test_nemo.py
 bash tests/test-launch.sh
 python3 tests/test_media_bridge.py
+python3 tests/test_file_share.py
 bash tests/test-launch-lifecycle.sh
 echo "Hive checks passed."
