@@ -26,7 +26,7 @@ bash hive.sh sync | grep -q "No 'Host worker-"
 mkdir -p "$tmp/.local/bin" "$tmp/.local/lib/hive"
 cp hive.sh "$tmp/.local/bin/hive"
 chmod +x "$tmp/.local/bin/hive"
-cp lib/hive/* "$tmp/.local/lib/hive/"
+cp lib/hive/*.sh lib/hive/*.py "$tmp/.local/lib/hive/"
 ln -s hive "$tmp/.local/bin/sync-worker-actions"
 "$tmp/.local/bin/hive" --help | grep -q 'hive add-worker'
 "$tmp/.local/bin/sync-worker-actions" | grep -q "No 'Host worker-"
