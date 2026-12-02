@@ -13,6 +13,7 @@ COMMANDS
   hive add-worker <name> <ip> [user]   Register a prepared worker
   hive run <worker> <target>           Open an app, file or .desktop shortcut remotely
   hive sync                            Refresh Cinnamon and Nemo menus
+  hive --version, -v                   Print the installed version
   hive --help                          Show these instructions
 
 INSTALL OR UPGRADE THE HOST (Linux Mint 22+, Cinnamon)
@@ -66,8 +67,10 @@ EOF
 SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
 if [[ -f "$SCRIPT_DIR/lib/hive/launch.sh" ]]; then
     HIVE_LIB_DIR="$SCRIPT_DIR/lib/hive"
+    HIVE_VERSION_FILE="$SCRIPT_DIR/VERSION"
 else
     HIVE_LIB_DIR="$(readlink -f "$SCRIPT_DIR/../lib/hive")"
+    HIVE_VERSION_FILE="$HIVE_LIB_DIR/VERSION"
 fi
 
 if [[ ! -f "$HIVE_LIB_DIR/launch.sh" ]]; then
@@ -108,6 +111,13 @@ case "${1:-}" in
     run)
         shift
         run_on_worker "$@"
+        ;;
+    -v|--version)
+        if [[ ! -r "$HIVE_VERSION_FILE" ]]; then
+            echo "Hive version file missing. Reinstall Hive." >&2
+            exit 1
+        fi
+        cat "$HIVE_VERSION_FILE"
         ;;
     -h|--help|help|"")
         show_help

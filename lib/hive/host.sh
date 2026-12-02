@@ -12,6 +12,10 @@ install_host() {
         install -m 644 "$HIVE_LIB_DIR/"*.sh "$HIVE_LIB_DIR/"*.py "$installed_lib/"
     fi
 
+    if [[ "$HIVE_VERSION_FILE" != "$installed_lib/VERSION" ]]; then
+        install -m 644 "$HIVE_VERSION_FILE" "$installed_lib/VERSION"
+    fi
+
     # Install hive itself into ~/.local/bin/hive
     local self_path
     self_path="$(readlink -f "$0")"

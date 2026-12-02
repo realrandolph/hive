@@ -10,7 +10,7 @@ cat "$root/packaging/installer-header.sh" > "$tmp"
 printf '%s\n' '' "main \"\$@\" 3<&0 <<'HIVE_PAYLOAD'" >> "$tmp"
 (
     cd "$root"
-    tar -czf - hive.sh setup-worker.sh README.md LICENSE lib/hive/*.sh lib/hive/*.py
+    tar -czf - hive.sh setup-worker.sh VERSION README.md LICENSE lib/hive/*.sh lib/hive/*.py
 ) | base64 >> "$tmp"
 printf 'HIVE_PAYLOAD\n' >> "$tmp"
 chmod 755 "$tmp"

@@ -23,8 +23,10 @@ Run as your normal user, not with sudo. The same installer upgrades an existing 
 Open a new terminal and check the installation:
 
 ```bash
-hive --help
+hive --version
 ```
+
+This prints the installed version. Run `hive --help` for usage instructions.
 
 If Hive isn't found, run `source ~/.bashrc` and try again.
 
@@ -63,6 +65,7 @@ Right-click an app in the Cinnamon menu to launch it on a worker. Right-click a 
 | `hive add-worker NAME IP [USER]` | Register another computer |
 | `hive run worker-office xeyes` | Launch a remote app |
 | `hive sync` | Refresh the menus |
+| `hive --version` or `hive -v` | Show installed version |
 | `hive --help` | Show instructions |
 
 Files opened on a worker are copied there; changes are not automatically copied back. Only use trusted computers. Installation requires internet access or an APT mirror and may change desktop settings, image-file associations and an Xsession configuration script. WSL2 workers must be reachable over the network; Windows-side networking may require configuration.

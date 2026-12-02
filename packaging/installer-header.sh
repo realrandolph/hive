@@ -93,6 +93,8 @@ main() {
                 bash -n "$script"
             done
             bash "$work/hive.sh" --help >/dev/null
+            test "$(bash "$work/hive.sh" --version)" = "$(cat "$work/VERSION")"
+            test "$(bash "$work/hive.sh" -v)" = "$(cat "$work/VERSION")"
             echo "Hive installer payload verified."
             ;;
     esac
