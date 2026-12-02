@@ -16,7 +16,13 @@ cd hive
 ./hive.sh install
 ```
 
-Open a new terminal after installation. If `hive` is not found, run `source ~/.bashrc` or use `~/.local/bin/hive`.
+Open a new terminal after installation and verify that Hive is available:
+
+```bash
+hive --help
+```
+
+You should see Hive's command and setup instructions. If the command is not found, run `source ~/.bashrc` and try again, or use `~/.local/bin/hive --help`.
 
 **On the worker:** download or copy [`setup-worker.sh`](setup-worker.sh) to the worker and run it as your normal Linux user:
 
@@ -32,13 +38,13 @@ That's all you need to run on the worker. The script installs the required softw
 hive add-worker office 192.168.1.50 alice
 ```
 
-Hive connects the computers using SSH. You may be asked for the worker's login and sudo passwords. To try it out:
+Hive connects the computers using SSH. You may be asked for the worker's login and sudo passwords. Test remote application launching:
 
 ```bash
-hive run worker-office eog
+hive run worker-office xeyes
 ```
 
-This opens the worker's image viewer on your Mint desktop.
+A small window with two eyes that follow your mouse pointer should appear on your Mint desktop. This confirms that applications can run on the worker and display locally.
 
 ## Everyday use
 
@@ -47,7 +53,7 @@ Right-click an application in the Cinnamon menu to find **Run on** your worker. 
 | Command | What it does |
 | --- | --- |
 | `hive add-worker NAME IP [USER]` | Connect and prepare another computer |
-| `hive run worker-office eog` | Open an application remotely |
+| `hive run worker-office xeyes` | Open an application remotely |
 | `hive run worker-office ~/Pictures/photo.jpg` | Copy a file to the worker and open it there |
 | `hive sync` | Refresh application menu actions |
 | `hive --help` | Show command and setup instructions |
