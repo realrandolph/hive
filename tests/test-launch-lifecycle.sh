@@ -11,7 +11,7 @@ cat > "$tmp/bin/ssh" <<'MOCK'
 #!/bin/bash
 cmd="${@: -1}"
 case "$cmd" in
-    'command -v xeyes'*) exit 0 ;;
+    "command -v 'xeyes'"*) exit 0 ;;
     'for d in '*) echo 101 ;;
     'command -v gtk3-nocsd'*) exit 1 ;;
     '[ -e /dev/dxg ]') exit 1 ;;
@@ -38,7 +38,15 @@ if [[ "$1" == */media_bridge.py ]]; then
 fi
 exit 0
 MOCK
-printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/zenity"
+cat > "$tmp/bin/zenity" <<'MOCK'
+#!/bin/bash
+for arg; do
+    case "$arg" in
+        --filename=*) cat "${arg#--filename=}" >&2 ;;
+    esac
+done
+exit 0
+MOCK
 chmod +x "$tmp/bin/"*
 export HOME="$tmp"
 mkdir -p "$HOME/.local/share/applications"
@@ -48,6 +56,7 @@ if timeout 15 bash "$root/hive.sh" run worker-test xeyes; then
     exit 1
 fi
 test ! -e "$tmp/bridge.pid"
+test -s "$tmp/session"
 test ! -e "$(cat "$tmp/session")"
 export HIVE_TEST_MODE=success
 timeout 15 bash "$root/hive.sh" run worker-test xeyes
