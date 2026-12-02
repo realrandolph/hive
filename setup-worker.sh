@@ -3,7 +3,7 @@ set -euo pipefail
 
 echo "Installing SSH server, Xpra, and GUI dependencies..."
 sudo apt update
-sudo apt install -y openssh-server xpra gtk3-nocsd xdg-utils mesa-utils eog
+sudo apt install -y openssh-server xpra gtk3-nocsd xdg-utils mesa-utils eog playerctl
 
 # Ensure SSH service is running
 if command -v systemctl >/dev/null && systemctl is-system-running >/dev/null 2>&1; then
@@ -30,4 +30,4 @@ IP=$(hostname -I | awk '{print $1}')
 echo ""
 echo "Worker setup complete."
 echo "Run this on Linux Mint to register this worker:"
-echo "  add-worker $(hostname) ${IP} ${USER}"
+echo "  hive add-worker $(hostname) ${IP} ${USER}"

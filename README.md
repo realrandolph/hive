@@ -1,0 +1,65 @@
+# Hive
+
+Run Linux applications on another computer and use their windows on your Linux Mint desktop as if they were local. Hive lets you put spare computers, servers, or compatible WSL2 installations to work without switching desktops.
+
+Unlike remote desktop software, Hive opens individual application windows rather than an entire remote desktop. It uses SSH for the connection and Xpra to display the windows.
+
+## Get started
+
+**You need:** a Linux Mint computer with Cinnamon and Nemo, a reachable Ubuntu/Debian Linux or WSL2 worker, and sudo access on both. A worker is simply the computer that runs your applications.
+
+**On your Linux Mint computer:**
+
+```bash
+git clone https://github.com/realrandolph/hive.git
+cd hive
+./hive.sh install
+```
+
+Open a new terminal after installation. If `hive` is not found, run `source ~/.bashrc` or use `~/.local/bin/hive`.
+
+**On the worker:** enable SSH (on Linux with systemd):
+
+```bash
+sudo apt update
+sudo apt install -y openssh-server
+sudo systemctl enable --now ssh
+hostname -I
+```
+
+For WSL2 without systemd, use `sudo service ssh start` instead. If necessary, allow SSH through the firewall and configure Windows networking so the Mint computer can reach the worker's SSH port. See also the optional [worker setup script](setup-worker.sh).
+
+**Back on Mint:** register your worker using its IP address and Linux username. Replace the example values with yours.
+
+```bash
+hive add-worker office 192.168.1.50 alice
+hive run worker-office eog
+```
+
+Hive copies your SSH key and installs the worker's required software. You may be asked for the worker's login and sudo passwords. The example opens the worker's image viewer on your Mint desktop.
+
+## Everyday use
+
+Right-click an application in the Cinnamon menu to find **Run on** your worker. For file-manager integration, use Nemo's Action Layout Editor to place the worker action in your preferred menu or submenu.
+
+| Command | What it does |
+| --- | --- |
+| `hive add-worker NAME IP [USER]` | Connect and prepare another computer |
+| `hive run worker-office eog` | Open an application remotely |
+| `hive run worker-office ~/Pictures/photo.jpg` | Copy a file to the worker and open it there |
+| `hive sync` | Refresh application menu actions |
+| `hive --help` | Show command and setup instructions |
+
+If an application is missing, Hive can offer to install it using a supported package manager on the worker. Media controls, tray icons and graphics acceleration depend on the application and worker environment.
+
+## Important to know
+
+Files are copied to the worker, not shared live. Edits made remotely are not automatically copied back. Only register computers you trust. Installation uses sudo, updates desktop shortcuts and Cinnamon's resize-border setting, and worker provisioning may change image-file associations and patch an Xsession script. WSL2 support depends on SSH reachability and available graphics drivers.
+
+## For developers
+
+`hive.sh` is the command-line entry point; `lib/hive/` contains launch, installation, worker registration, desktop integration and media bridge modules. `setup-worker.sh` is an optional standalone worker setup script. The old installed commands `run-on-worker` and `sync-worker-actions` remain aliases.
+
+Run `bash tests/check.sh` for syntax and basic command checks. Real GUI forwarding requires a configured worker.
+
+Licensed under the [GNU Affero General Public License v3.0](LICENSE).
