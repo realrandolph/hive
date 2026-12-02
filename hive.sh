@@ -23,27 +23,17 @@ COMPATIBILITY SYMLINKS (created by 'hive install'):
 --------------------------------------------------------------------------------
 WORKER NODE SETUP (Run on each new Ubuntu/Debian or WSL2 worker first)
 --------------------------------------------------------------------------------
-1. Install and start the OpenSSH daemon:
-     sudo apt update && sudo apt install -y openssh-server
-     sudo systemctl enable --now ssh          # Standard Linux / systemd
-     sudo service ssh start                   # WSL2 without systemd
+1. Copy setup-worker.sh to the worker and run it as your normal Linux user:
+     bash setup-worker.sh
 
-2. Allow SSH through the firewall (if UFW is enabled):
-     sudo ufw allow ssh
+   The script installs dependencies, starts SSH, and configures UFW if needed.
 
-3. Verify sshd is listening on port 22:
-     ss -tlnp | grep :22
-
-4. Find the worker's IP address:
-     hostname -I | awk '{print $1}'
-     (Note: For WSL2 without mirrored networking, use the Windows host LAN IP
-      and ensure port 22 is forwarded to WSL2.)
-
-5. Back on Linux Mint, register the worker:
+2. Back on Linux Mint, run the registration command printed by the script:
      hive add-worker <Name> <IP> [remote-user]
 
-   You will be prompted for the remote user's SSH password (to copy your key)
-   and sudo password (to install Xpra, gtk3-nocsd, Mesa, and apply patches).
+   You may be prompted for the worker's SSH and sudo passwords.
+   The worker must be reachable over SSH from Mint. WSL2 may require
+   Windows-side networking configuration.
 EOF
 }
 
