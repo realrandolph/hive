@@ -38,4 +38,5 @@ ln -s hive "$tmp/.local/bin/sync-worker-actions"
 "$tmp/.local/bin/hive" --help | grep -q 'hive add-worker'
 "$tmp/.local/bin/sync-worker-actions" | grep -q "No 'Host worker-"
 python3 tests/test_nemo.py
+bash tests/test-launch.sh
 echo "Hive checks passed."

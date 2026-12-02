@@ -1,3 +1,21 @@
+# POSIX shell quoting, including literal apostrophes in filenames.
+hive_shell_quote() {
+    local value="$1"
+    printf "'%s'" "${value//\'/\'\\\'\'}"
+}
+
+# Xpra 3.x interpolates --start-child into its SSH bootstrap shell.
+# Send the complex command as a script instead; Xpra only sees a simple path.
+hive_write_launch_script() {
+    local command="$1" dbus_file="$2" body
+    printf '%s\n' '#!/bin/sh' 'rm -f -- "$0"'
+    if [[ -n "$dbus_file" ]]; then
+        body='printf %s "$DBUS_SESSION_BUS_ADDRESS" > '"$(hive_shell_quote "$dbus_file")"'; exec '"$command"
+        printf 'exec dbus-run-session -- sh -c %s\n' "$(hive_shell_quote "$body")"
+    else
+        printf 'exec %s\n' "$command"
+    fi
+}
 run_on_worker() {
     set +euo pipefail
     local WORKER="${1:-}"
@@ -45,9 +63,10 @@ run_on_worker() {
         local REMOTE_FILE="${REMOTE_DIR}/$(basename "$TARGET")"
         ssh "$WORKER" "mkdir -p '$REMOTE_DIR'" || show_error "SSH connection to $WORKER failed."
         scp -q "$TARGET" "${WORKER}:${REMOTE_FILE}" || show_error "Failed to copy $TARGET to $WORKER."
-        local APP_CMD
+        local APP_CMD REMOTE_QUOTED
+        REMOTE_QUOTED=$(hive_shell_quote "$REMOTE_FILE")
         APP_CMD=$(ssh "$WORKER" "
-            MIME=\$(xdg-mime query filetype '$REMOTE_FILE')
+            MIME=\$(xdg-mime query filetype $REMOTE_QUOTED)
             DESK=\$(xdg-mime query default \"\$MIME\")
             for d in \"\$HOME/.local/share/applications\" /usr/share/applications; do
                 if [ -f \"\$d/\$DESK\" ]; then
@@ -59,7 +78,7 @@ run_on_worker() {
         if [[ -z "$APP_CMD" ]]; then
             show_error "No default application found on $WORKER for $REMOTE_FILE"
         fi
-        CMD="${APP_CMD} \"${REMOTE_FILE}\""
+        CMD="$APP_CMD $REMOTE_QUOTED"
     else
         CMD="$TARGET"
     fi
@@ -196,19 +215,27 @@ run_on_worker() {
     ssh "$WORKER" "command -v gtk3-nocsd >/dev/null" && CMD="gtk3-nocsd $CMD"
     ssh "$WORKER" "[ -e /dev/dxg ]" && CMD="env GALLIUM_DRIVER=d3d12 $CMD"
 
-    # Wrap in dbus-run-session on the worker so MPRIS & AppIndicators have a bus
+    # Transfer a small, private launch script via SSH. The script removes
+    # itself once started, and the EXIT trap removes it on launch failure.
+    local DBUS_FILE="" REMOTE_LAUNCH
     if ssh "$WORKER" "command -v dbus-run-session >/dev/null"; then
-        local DBUS_FILE="/tmp/hive-dbus-${FREE_DISP}"
-        CMD="dbus-run-session -- sh -c 'printf %s "\$DBUS_SESSION_BUS_ADDRESS" > ${DBUS_FILE}; exec ${CMD}'"
+        DBUS_FILE="/tmp/hive-dbus-${FREE_DISP}"
     fi
-
+    REMOTE_LAUNCH=$(ssh "$WORKER" 'mktemp /tmp/hive-launch.XXXXXXXXXX') || show_error "Could not create remote launcher."
+    if [[ ! "$REMOTE_LAUNCH" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ ]]; then
+        show_error "Invalid remote launcher path: $REMOTE_LAUNCH"
+    fi
+    trap 'ssh -o ConnectTimeout=3 "$WORKER" "rm -f -- $REMOTE_LAUNCH" >/dev/null 2>&1; rm -f "$LOG"' EXIT
+    if ! hive_write_launch_script "$CMD" "$DBUS_FILE" | ssh "$WORKER" "cat > $REMOTE_LAUNCH"; then
+        show_error "Could not transfer remote launcher."
+    fi
     # 2 & 3. Start local MPRIS media-key proxy + System Tray icon bridge
     local BRIDGE_PID=""
     python3 "$HIVE_LIB_DIR/media_bridge.py" "$WORKER" "$FREE_DISP" "$BIN" "${ICON_PATH:-application-x-executable}" >/dev/null 2>&1 &
     BRIDGE_PID=$!
-    trap 'kill "$BRIDGE_PID" 2>/dev/null || true; rm -f "$LOG"' EXIT
+    trap 'kill "$BRIDGE_PID" 2>/dev/null || true; ssh -o ConnectTimeout=3 "$WORKER" "rm -f -- $REMOTE_LAUNCH" >/dev/null 2>&1; rm -f "$LOG"' EXIT
 
-    local XPRA_ARGS=(--ssh="ssh" --start-child="$CMD" --exit-with-children --system-tray=yes)
+    local XPRA_ARGS=(--ssh="ssh" --start-child="sh $REMOTE_LAUNCH" --exit-with-children --system-tray=yes)
     [[ -n "$ICON_PATH" ]] && XPRA_ARGS+=(--window-icon="$ICON_PATH")
 
     if ! xpra start "ssh://${WORKER}/${FREE_DISP}" "${XPRA_ARGS[@]}"; then
