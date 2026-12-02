@@ -68,6 +68,8 @@ If a small window with two eyes that follow your mouse appears, Hive is working.
 
 ## Everyday use
 
+From v1.3.0 onward, run `hive update` as your normal user to upgrade. Hive checks GitHub's stable release tag, rejects downgrades, downloads the versioned archive, and verifies its Sigstore provenance against the expected repository, release workflow, source commit and SHA-256 artifact digest before executing the installer. The isolated verifier uses bundled hash-pinned dependencies and does not need GitHub CLI or authentication. Verification failures abort the update. `hive update --insecure` explicitly bypasses provenance verification but still requires HTTPS and a matching installer version. Use it only if you accept the supply-chain risk. The first manual installation is your trust bootstrap.
+
 Right-click an app in the Cinnamon menu to launch it on a worker. Right-click a file in Nemo and choose **Run on...** to open it on any registered worker or on your own computer. Hive configures these menus automatically.
 
 | Command | Purpose |
@@ -75,6 +77,8 @@ Right-click an app in the Cinnamon menu to launch it on a worker. Right-click a 
 | `hive add-worker NAME IP [USER]` | Register another computer |
 | `hive run worker-office xeyes` | Launch a remote app |
 | `hive sync` | Refresh the menus |
+| `hive update` | Download and verify the latest stable release, then upgrade |
+| `hive update --insecure` | Explicitly skip attestation verification (not recommended) |
 | `hive --version` or `hive -v` | Show installed version |
 | `hive --help` | Show instructions |
 

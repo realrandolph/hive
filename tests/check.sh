@@ -35,7 +35,7 @@ bash hive.sh sync | grep -q "No 'Host worker-"
 mkdir -p "$tmp/.local/bin" "$tmp/.local/lib/hive"
 cp hive.sh "$tmp/.local/bin/hive"
 chmod +x "$tmp/.local/bin/hive"
-cp lib/hive/*.sh lib/hive/*.py VERSION "$tmp/.local/lib/hive/"
+cp lib/hive/*.sh lib/hive/*.py lib/hive/sigstore-requirements.txt VERSION "$tmp/.local/lib/hive/"
 test "$("$tmp/.local/bin/hive" --version)" = "$(cat VERSION)"
 test "$("$tmp/.local/bin/hive" -v)" = "$(cat VERSION)"
 ln -s hive "$tmp/.local/bin/sync-worker-actions"
@@ -45,5 +45,6 @@ python3 tests/test_nemo.py
 bash tests/test-launch.sh
 python3 tests/test_media_bridge.py
 python3 tests/test_file_share.py
+python3 tests/test_update.py
 bash tests/test-launch-lifecycle.sh
 echo "Hive checks passed."

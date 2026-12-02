@@ -1,7 +1,7 @@
 install_host() {
     echo "==> Installing host dependencies (Xpra, SSH, and desktop integration)..."
     sudo apt-get update
-    sudo apt-get install -y xpra zenity openssh-client rclone python3 python3-gi python3-dbus gir1.2-gtk-3.0 desktop-file-utils libnotify-bin
+    sudo apt-get install -y xpra zenity openssh-client rclone curl python3 python3-venv python3-gi python3-dbus gir1.2-gtk-3.0 desktop-file-utils libnotify-bin
 
     mkdir -p "$BIN_DIR" "$NEMO_ACTION_DIR" "$LOCAL_APPS_DIR"
 
@@ -9,7 +9,7 @@ install_host() {
     local installed_lib="$HOME/.local/lib/hive"
     mkdir -p "$installed_lib"
     if [[ "$HIVE_LIB_DIR" != "$installed_lib" ]]; then
-        install -m 644 "$HIVE_LIB_DIR/"*.sh "$HIVE_LIB_DIR/"*.py "$installed_lib/"
+        install -m 644 "$HIVE_LIB_DIR/"*.sh "$HIVE_LIB_DIR/"*.py "$HIVE_LIB_DIR/sigstore-requirements.txt" "$installed_lib/"
     fi
 
     if [[ "$HIVE_VERSION_FILE" != "$installed_lib/VERSION" ]]; then

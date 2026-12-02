@@ -52,6 +52,8 @@ def render(tag, target):
         "",
         "**Manual installation of this release:** " + manual,
         "",
+        "If Hive v1.3.0 or newer is installed, run " + chr(96) + "hive update" + chr(96) + " for verified updates.",
+        "",
         "[Worker setup and full instructions](" + REPOSITORY + "#getting-started).",
         "",
         "## Changes in " + tag,

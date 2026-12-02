@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0
+
+- Add `hive update` with fail-closed Sigstore attestation verification, no GitHub CLI dependency, and stable-version checks.
+- Add explicit `hive update --insecure` override for HTTPS-only updates.
+- Publish and independently verify SLSA build provenance for new release archives.
+
 ## v1.2.1
 
 - Fix compatibility with distribution-packaged rclone while retaining read-only and symlink restrictions.

@@ -37,11 +37,13 @@ jobs:
           name: hive-linux-installer
           path: dist/hive-linux.tar.gz
   release:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +52,44 @@ jobs:
         with:
           name: hive-linux-installer
           path: dist
+      - name: Check whether this version is already published
+        id: release-check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(cat VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Attest installer
+        if: steps.release-check.outputs.new == 'true'
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/hive-linux.tar.gz
+      - name: Verify attestation independently before publication
+        if: steps.release-check.outputs.new == 'true'
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE_PATH" dist/hive-linux.tar.gz.sigstore.json
+          python3 -m venv "$RUNNER_TEMP/sigstore"
+          "$RUNNER_TEMP/sigstore/bin/python" -m pip install --require-hashes --only-binary=:all: -r lib/hive/sigstore-requirements.txt
+          "$RUNNER_TEMP/sigstore/bin/python" lib/hive/verify_release.py dist/hive-linux.tar.gz dist/hive-linux.tar.gz.sigstore.json "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/tampered"
+          cp dist/hive-linux.tar.gz "$RUNNER_TEMP/tampered/hive-linux.tar.gz"
+          printf x >> "$RUNNER_TEMP/tampered/hive-linux.tar.gz"
+          if "$RUNNER_TEMP/sigstore/bin/python" lib/hive/verify_release.py "$RUNNER_TEMP/tampered/hive-linux.tar.gz" dist/hive-linux.tar.gz.sigstore.json "$GITHUB_SHA"; then
+            echo "Tampered installer passed verification" >&2
+            exit 1
+          fi
+          if "$RUNNER_TEMP/sigstore/bin/python" lib/hive/verify_release.py dist/hive-linux.tar.gz dist/hive-linux.tar.gz.sigstore.json 0000000000000000000000000000000000000000; then
+            echo "Wrong source revision passed verification" >&2
+            exit 1
+          fi
       - name: Publish installer
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,7 +108,7 @@ jobs:
             echo "Refreshed release notes for $tag; published assets unchanged."
           else
             python3 packaging/release-notes.py "$tag" "$GITHUB_SHA" > "$notes"
-            gh release create "$tag" dist/hive-linux.tar.gz --target "$GITHUB_SHA" --title "$tag" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"
+            gh release create "$tag" dist/hive-linux.tar.gz dist/hive-linux.tar.gz.sigstore.json --target "$GITHUB_SHA" --title "$tag" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"
           fi
 
           # Backfill previously published releases documented in the changelog.

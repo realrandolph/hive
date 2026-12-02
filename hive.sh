@@ -13,6 +13,7 @@ COMMANDS
   hive add-worker <name> <ip> [user]   Register a prepared worker
   hive run <worker> <target>           Open an app, file or .desktop shortcut remotely
   hive sync                            Refresh Cinnamon and Nemo menus
+  hive update [--insecure]             Upgrade to the latest stable release (verified by default)
   hive --version, -v                   Print the installed version
   hive --help                          Show these instructions
 
@@ -105,6 +106,10 @@ case "${1:-}" in
     add-worker)
         shift
         add_worker "$@"
+        ;;
+    update)
+        shift
+        python3 -I "$HIVE_LIB_DIR/update.py" "$HIVE_VERSION_FILE" "$@"
         ;;
     sync)
         sync_worker_actions
