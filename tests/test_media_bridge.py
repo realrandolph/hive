@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/hive"))
-from media_bridge import RemoteSession
+from media_bridge import RemoteSession, native_tray_from_info, fallback_tray_visible
 
 
 class BridgeTests(unittest.TestCase):
@@ -40,6 +40,27 @@ class BridgeTests(unittest.TestCase):
             self.session.playerctl("vlc.instance123", "play-pause")
             self.assertIn("playerctl --player vlc.instance123 play-pause", remote.call_args.args[0])
             self.assertIn("/tmp/hive-launch.ABC123def4/bus", remote.call_args.args[0])
+
+    def test_tray_detection(self):
+        self.assertIs(native_tray_from_info("windows.1.tray=False\nwindows.2.tray=True\n"), True)
+        self.assertIs(native_tray_from_info("windows.1.tray=False\nwindows.2.tray=0\n"), False)
+        self.assertIs(native_tray_from_info("windows.1.tray=1\n"), True)
+        self.assertIsNone(native_tray_from_info("client.1.tray=True\n"))
+        self.assertIsNone(native_tray_from_info(""))
+
+    def test_fallback_only_for_media_with_confirmed_no_native_tray(self):
+        for player in (None, "spotify"):
+            for native in (True, False, None):
+                self.assertEqual(fallback_tray_visible(player, native),
+                                 player == "spotify" and native is False)
+
+    def test_native_tray_query(self):
+        with patch.object(self.session, "remote", return_value=subprocess.CompletedProcess([], 0, "windows.1.tray=True\n")) as remote:
+            self.assertIs(self.session.native_tray(), True)
+            self.assertIn("/tmp/hive-launch.ABC123def4/pid", remote.call_args.args[0])
+            self.assertTrue(remote.call_args.args[0].endswith("xpra info :101"))
+        with patch.object(self.session, "remote", return_value=subprocess.CompletedProcess([], 255, "")):
+            self.assertIsNone(self.session.native_tray())
 
     def test_ssh_timeout_is_bounded(self):
         with patch("media_bridge.subprocess.run", side_effect=subprocess.TimeoutExpired("ssh", 4)):

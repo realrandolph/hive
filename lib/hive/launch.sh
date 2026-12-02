@@ -253,7 +253,7 @@ run_on_worker() (
         show_error "Could not transfer remote launcher."
     fi
 
-    local XPRA_ARGS=(--ssh="ssh" --start-child="sh $REMOTE_LAUNCH" --exit-with-children --system-tray=yes)
+    local XPRA_ARGS=(--ssh="ssh" --start-child="sh $REMOTE_LAUNCH" --exit-with-children --tray=no --system-tray=yes)
     [[ -n "$ICON_PATH" ]] && XPRA_ARGS+=(--window-icon="$ICON_PATH")
 
     # Wait for a real client/server handshake, not just an Xpra client process.

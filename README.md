@@ -68,6 +68,8 @@ Right-click an app in the Cinnamon menu to launch it on a worker. Right-click a 
 | `hive --version` or `hive -v` | Show installed version |
 | `hive --help` | Show instructions |
 
+Hive hides Xpra’s own session-management tray icon and forwards native application tray icons. Remote MPRIS media players integrate with local media keys and the Cinnamon sound applet. Hive supplies a fallback media tray only when a player is detected and Xpra confirms no native tray window is present. If tray detection is unavailable, media integration still works without a duplicate icon.
+
 Files opened on a worker are copied there; changes are not automatically copied back. Only use trusted computers. Installation requires internet access or an APT mirror and may change desktop settings, image-file associations and an Xsession configuration script. WSL2 workers must be reachable over the network; Windows-side networking may require configuration.
 
 ## Installing from source

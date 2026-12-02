@@ -1,4 +1,4 @@
-"""One local tray/media bridge per connected Hive application."""
+"""MPRIS integration with a fallback tray for remote media applications."""
 import os
 import re
 import shlex
@@ -49,6 +49,15 @@ class RemoteSession:
             return None, []
         return True, [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
+    def native_tray(self):
+        # Xpra 3.1.5 exposes windows.<id>.tray in the server info.
+        # A private Xpra session belongs to one Hive launch. If its server
+        # reports a tray window, leave its presentation entirely to Xpra.
+        result = self.remote(self.guard + f"xpra info :{self.display}")
+        if result.returncode:
+            return None
+        return native_tray_from_info(result.stdout)
+
     def playerctl(self, player, *args):
         if not player:
             return subprocess.CompletedProcess([], 1, "", "")
@@ -59,6 +68,19 @@ class RemoteSession:
         result = self.remote(self.guard + f"xpra stop :{self.display}")
         # The app already ended; there is no session left for this bridge to stop.
         return result.returncode in (0, 42)
+
+
+def native_tray_from_info(info):
+    """True if native tray present; False if explicitly absent; None if unknown."""
+    flags = re.findall(r"(?im)^\s*windows\.\d+\.tray\s*=\s*(true|false|1|0)\s*$", info)
+    if not flags:
+        return None
+    return any(value.lower() in ("true", "1") for value in flags)
+
+
+def fallback_tray_visible(player, native_tray):
+    # Do not create duplicates if Xpra cannot report window information.
+    return bool(player) and native_tray is False
 
 
 def process_alive(pid):
@@ -95,6 +117,7 @@ def main():
     from dbus.mainloop.glib import DBusGMainLoop
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk, GLib
+    GLib.set_prgname("hive-media-bridge")
     DBusGMainLoop(set_as_default=True)
     if not connected():
         return
@@ -106,6 +129,9 @@ def main():
     player = None
     quitting = False
     misses = 0
+    native_tray = None
+    # Allow apps time to register their native tray before offering a fallback.
+    next_tray_check = time.monotonic() + 5
 
     def request_quit(*_):
         nonlocal quitting
@@ -224,13 +250,15 @@ def main():
             ai = __import__(f"gi.repository.{mod}", fromlist=[mod])
             tray = ai.Indicator.new(f"hive-{safe}", icon_path, ai.IndicatorCategory.APPLICATION_STATUS)
             indicator_status = ai.IndicatorStatus
-            tray.set_status(ai.IndicatorStatus.ACTIVE)
+            tray.set_status(ai.IndicatorStatus.PASSIVE)
+            tray.set_title(f"{app_bin} ({worker})")
             tray.set_menu(menu)
             break
         except Exception:
             tray = None
     if tray is None:
         status_icon = Gtk.StatusIcon()
+        status_icon.set_visible(False)
         if os.path.isfile(icon_path):
             status_icon.set_from_file(icon_path)
         else:
@@ -238,8 +266,15 @@ def main():
         status_icon.set_tooltip_text(f"{app_bin} on {worker}")
         status_icon.connect("popup-menu", lambda i, b, t: menu.popup(None, None, None, None, b, t))
 
+    def refresh_tray():
+        visible = fallback_tray_visible(player, native_tray)
+        if tray is not None:
+            tray.set_status(indicator_status.ACTIVE if visible else indicator_status.PASSIVE)
+        if status_icon is not None:
+            status_icon.set_visible(visible)
+
     def poll():
-        nonlocal misses
+        nonlocal misses, native_tray, next_tray_check
         if not connected():
             Gtk.main_quit()
             return False
@@ -250,16 +285,25 @@ def main():
         if alive is None:
             misses += 1
             update_player([])
+            native_tray = None
+            refresh_tray()
             if misses >= 2:
                 Gtk.main_quit()
                 return False
         else:
             misses = 0
             update_player(players)
+            if player is None:
+                native_tray = None
+            elif time.monotonic() >= next_tray_check:
+                native_tray = session.native_tray()
+                next_tray_check = time.monotonic() + 5
+            refresh_tray()
         return True
 
     try:
         update_player(players)
+        refresh_tray()
         GLib.timeout_add_seconds(2, poll)
         Gtk.main()
     finally:
@@ -270,7 +314,7 @@ def main():
         remove_proxy()
         if quitting and not session.stop():
             subprocess.Popen(["notify-send", "-u", "critical", "Hive",
-                              f"Could not stop {app_bin} on {worker}. The tray bridge was closed."])
+                              f"Could not stop {app_bin} on {worker}. The media bridge was closed."])
 
 
 if __name__ == "__main__":

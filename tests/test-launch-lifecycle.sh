@@ -24,6 +24,7 @@ esac
 MOCK
 cat > "$tmp/bin/xpra" <<'MOCK'
 #!/bin/bash
+printf '%s\n' "$@" > "$HIVE_TEST_DIR/xpra.args"
 if [[ "$HIVE_TEST_MODE" == failure ]]; then
     exit 1
 fi
@@ -61,6 +62,8 @@ test ! -e "$(cat "$tmp/session")"
 export HIVE_TEST_MODE=success
 timeout 15 bash "$root/hive.sh" run worker-test xeyes
 test -s "$tmp/bridge.pid"
+grep -Fxq -- "--tray=no" "$tmp/xpra.args"
+grep -Fxq -- "--system-tray=yes" "$tmp/xpra.args"
 if kill -0 "$(cat "$tmp/bridge.pid")" 2>/dev/null; then
     echo 'Bridge survived client exit' >&2
     exit 1
