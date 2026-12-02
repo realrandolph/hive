@@ -13,6 +13,8 @@ PY
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp"
+export XDG_CONFIG_HOME="$tmp/.config"
+export XDG_DATA_HOME="$tmp/.local/share"
 bash hive.sh --help | grep -q 'hive add-worker'
 if bash hive.sh invalid-command >"$tmp/error" 2>&1; then
     echo "Unknown command unexpectedly succeeded" >&2
@@ -28,4 +30,5 @@ cp lib/hive/* "$tmp/.local/lib/hive/"
 ln -s hive "$tmp/.local/bin/sync-worker-actions"
 "$tmp/.local/bin/hive" --help | grep -q 'hive add-worker'
 "$tmp/.local/bin/sync-worker-actions" | grep -q "No 'Host worker-"
+python3 tests/test_nemo.py
 echo "Hive checks passed."

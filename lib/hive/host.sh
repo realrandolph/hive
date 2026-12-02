@@ -26,19 +26,6 @@ install_host() {
     ln -sf "$BIN_DIR/hive" "$BIN_DIR/sync-worker-actions"
     echo "==> Linked run-on-worker and sync-worker-actions -> $BIN_DIR/hive"
 
-    # Create Local (Mint) Nemo action if missing
-    if [[ ! -f "$NEMO_ACTION_DIR/worker-local.nemo_action" ]]; then
-        cat << 'LOCAL_NEMO' > "$NEMO_ACTION_DIR/worker-local.nemo_action"
-[Nemo Action]
-Name=Local (Mint)
-Comment=Open locally on Linux Mint
-Exec=xdg-open %F
-Selection=s
-Extensions=any;
-Quote=double
-LOCAL_NEMO
-    fi
-
     # Widen Cinnamon's draggable border for easier resizing
     if command -v gsettings >/dev/null; then
         gsettings set org.cinnamon.muffin draggable-border-width 20 || true
@@ -50,6 +37,6 @@ LOCAL_NEMO
         echo "==> Added $BIN_DIR to ~/.bashrc (restart terminal or run: source ~/.bashrc)"
     fi
 
-    sync_worker_actions || true
+    sync_worker_actions
     echo "==> Hive host installation complete."
 }

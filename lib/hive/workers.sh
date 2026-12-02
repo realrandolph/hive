@@ -8,6 +8,10 @@ add_worker() {
         exit 1
     fi
 
+    if [[ ! "$name" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
+        echo "Worker names may contain only letters, numbers, dots, underscores and hyphens." >&2
+        exit 1
+    fi
     local host_alias="worker-${name,,}"
 
     mkdir -p "$HOME/.ssh"
@@ -41,17 +45,6 @@ SSH_EOF
         fi
     '
 
-    mkdir -p "$NEMO_ACTION_DIR"
-    cat << NEMO_EOF > "${NEMO_ACTION_DIR}/${host_alias}.nemo_action"
-[Nemo Action]
-Name=${name}
-Comment=Run on ${host_alias} (${ip})
-Exec=${BIN_DIR}/hive run ${host_alias} %F
-Selection=s
-Extensions=any;
-Quote=double
-NEMO_EOF
-
-    sync_worker_actions
-    echo "==> Done. Drag '${name}' into your 'Run on Worker' submenu in Nemo's Action Layout Editor."
+    HIVE_WORKER_ALIAS="$host_alias" HIVE_WORKER_LABEL="$name" sync_worker_actions
+    echo "==> Done. Right-click a file in Nemo and choose Run on... > ${name}."
 }

@@ -6,7 +6,7 @@ Unlike remote desktop software, Hive opens individual application windows rather
 
 ## Get started
 
-**You need:** a Linux Mint computer with Cinnamon and Nemo, a reachable Ubuntu/Debian Linux or WSL2 worker, and sudo access on both. A worker is simply the computer that runs your applications.
+**You need:** a Linux Mint computer with Cinnamon and Nemo 6.2 or newer (Mint 22 or newer), a reachable Ubuntu/Debian Linux or WSL2 worker, and sudo access on both. A worker is simply the computer that runs your applications.
 
 **On your Linux Mint computer:**
 
@@ -48,14 +48,14 @@ A small window with two eyes that follow your mouse pointer should appear on you
 
 ## Everyday use
 
-Right-click an application in the Cinnamon menu to find **Run on** your worker. For file-manager integration, use Nemo's Action Layout Editor to place the worker action in your preferred menu or submenu.
+Right-click an application in the Cinnamon menu to find **Run on** your worker. In Nemo, right-click a file and choose **Run on...**, then **Local (Mint)** or any registered worker. Hive configures this submenu automatically. If the menu does not refresh, restart Nemo.
 
 | Command | What it does |
 | --- | --- |
 | `hive add-worker NAME IP [USER]` | Connect and prepare another computer |
 | `hive run worker-office xeyes` | Open an application remotely |
 | `hive run worker-office ~/Pictures/photo.jpg` | Copy a file to the worker and open it there |
-| `hive sync` | Refresh application menu actions |
+| `hive sync` | Refresh application and file-manager menu actions |
 | `hive --help` | Show command and setup instructions |
 
 If an application is missing, Hive can offer to install it using a supported package manager on the worker. Media controls, tray icons and graphics acceleration depend on the application and worker environment.

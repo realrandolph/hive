@@ -1,10 +1,12 @@
+import os
 import re
+from nemo import sync_nemo
 import subprocess
 from pathlib import Path
 
 HOME = Path.home()
 SSH_CONFIG = HOME / ".ssh" / "config"
-NEMO_ACTIONS = HOME / ".local" / "share" / "nemo" / "actions"
+NEMO_ACTIONS = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "nemo/actions"
 LOCAL_APPS = HOME / ".local" / "share" / "applications"
 HIVE_SCRIPT = HOME / ".local" / "bin" / "hive"
 
@@ -22,7 +24,7 @@ def get_workers():
         return workers
 
     for line in SSH_CONFIG.read_text(errors="replace").splitlines():
-        m = re.match(r"^\s*Host\s+(worker-\S+)\s*$", line)
+        m = re.match(r"^\s*Host\s+(worker-[A-Za-z0-9_.-]+)\s*(?:#.*)?$", line)
         if m:
             workers[m.group(1)] = m.group(1)
 
@@ -30,7 +32,7 @@ def get_workers():
         for nf in NEMO_ACTIONS.glob("*.nemo_action"):
             content = nf.read_text(errors="replace")
             name_m = re.search(r"^Name=(.+)$", content, re.M)
-            exec_m = re.search(r"(?:run-on-worker|hive\s+run)\s+(worker-\S+)", content)
+            exec_m = re.search(r'(?:run-on-worker|hive"?\s+run)\s+(worker-\S+)', content)
             if name_m and exec_m and exec_m.group(1) in workers:
                 workers[exec_m.group(1)] = name_m.group(1).strip()
 
@@ -108,6 +110,10 @@ def sync_file(src: Path, dst: Path, workers: dict):
 def main():
     LOCAL_APPS.mkdir(parents=True, exist_ok=True)
     workers = get_workers()
+    alias = os.environ.get("HIVE_WORKER_ALIAS")
+    if alias in workers:
+        workers[alias] = os.environ.get("HIVE_WORKER_LABEL", alias)
+    sync_nemo(workers, NEMO_ACTIONS, HIVE_SCRIPT)
     if not workers:
         print("No 'Host worker-*' entries found in ~/.ssh/config.")
         return
