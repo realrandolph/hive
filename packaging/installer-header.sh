@@ -14,6 +14,54 @@ An internet connection or configured APT mirror is required for dependencies.
 HELP
 }
 
+# File managers can execute scripts without providing a terminal.
+# Relaunch in a real terminal before reading the embedded archive.
+launch_terminal() {
+    local self runner
+    self="$(readlink -f "$0")"
+    runner='
+        export HIVE_INSTALLER_TERMINAL=1
+        bash "$@"
+        status=$?
+        printf "\n"
+        if (( status == 0 )); then
+            printf "Hive installation completed successfully.\n"
+        else
+            printf "Hive installation failed (exit code %s). Review the output above.\n" "$status"
+        fi
+        printf "\nPress Enter to close this window."
+        read -r _
+        exit "$status"
+    '
+    if command -v gnome-terminal >/dev/null; then
+        exec gnome-terminal --title="Hive Installer" -- bash -c "$runner" hive "$self" "$@"
+    elif command -v x-terminal-emulator >/dev/null; then
+        exec x-terminal-emulator -e bash -c "$runner" hive "$self" "$@"
+    elif command -v xfce4-terminal >/dev/null; then
+        exec xfce4-terminal --title="Hive Installer" --execute bash -c "$runner" hive "$self" "$@"
+    elif command -v xterm >/dev/null; then
+        exec xterm -T "Hive Installer" -e bash -c "$runner" hive "$self" "$@"
+    fi
+    local message="No terminal emulator found. Open a terminal and run: bash \"$self\""
+    if command -v zenity >/dev/null; then
+        zenity --error --title="Hive Installer" --text="$message" || true
+    elif command -v notify-send >/dev/null; then
+        notify-send -u critical "Hive Installer" "$message" || true
+    fi
+    printf '%s\n' "$message" >&2
+    exit 1
+}
+
+# --help and --check remain usable in unattended builds.
+case "${1:---host}" in
+    --host|--worker)
+        if [[ ! -t 0 && ! -t 1 && "${HIVE_INSTALLER_TERMINAL:-}" != 1 &&
+              ( -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ) ]]; then
+            launch_terminal "$@"
+        fi
+        ;;
+esac
+
 main() {
     local mode=--host
     if (( $# > 1 )); then usage >&2; return 2; fi
@@ -28,6 +76,11 @@ main() {
         return 1
     fi
 
+    if [[ "$mode" == --host ]]; then
+        printf "Hive: installing or upgrading this Linux Mint computer...\n"
+    elif [[ "$mode" == --worker ]]; then
+        printf "Hive: preparing this computer as a worker...\n"
+    fi
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     base64 --decode | tar -xzf - -C "$work"

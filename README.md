@@ -8,7 +8,9 @@ You'll need a Linux Mint 22 or newer computer running Cinnamon (the **host**) an
 
 ### 1. Install Hive on your host
 
-Download `hive-linux.run` from [Releases](https://github.com/realrandolph/hive/releases). Open a terminal in the download folder and run:
+Download `hive-linux.tar.gz` from [Releases](https://github.com/realrandolph/hive/releases/latest). Right-click the archive, choose **Extract Here**, then double-click `hive-linux.run` and choose **Run** if prompted. A terminal opens, shows progress and stays open with the result.
+
+If your file manager is configured to display scripts instead of running them, open a terminal in the extracted folder and run:
 
 ```bash
 bash hive-linux.run
@@ -26,7 +28,7 @@ If Hive isn't found, run `source ~/.bashrc` and try again.
 
 ### 2. Set up a worker
 
-Copy the same installer to the worker and run:
+Copy the extracted `hive-linux.run` to the worker and run:
 
 ```bash
 bash hive-linux.run --worker
@@ -75,6 +77,6 @@ cd hive
 
 On the worker, copy [`setup-worker.sh`](setup-worker.sh) and run `bash setup-worker.sh` instead of the release installer. Continue with step 3.
 
-To build the installer yourself, run `bash packaging/build.sh` from the repository. The output is `dist/hive-linux.run`. Run `bash tests/check.sh` for development checks.
+To build the installer yourself, run `bash packaging/build.sh` from the repository. The outputs are `dist/hive-linux.tar.gz` (preserves executable permissions) and `dist/hive-linux.run`. Run `bash tests/check.sh` for development checks.
 
 [AGPL-3.0 license](LICENSE).
