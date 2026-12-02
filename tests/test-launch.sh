@@ -31,4 +31,30 @@ for bus in "$tmp/dbus" ''; do
         test "$(cat "$bus")" = 'unix:path=/tmp/test-bus'
     fi
 done
-echo 'Remote launch quoting checks passed.'
+# Exercise the real supervisor's TERM handling with a real child process.
+cat > "$tmp/bin/long-app" <<'MOCK'
+#!/bin/sh
+echo "$$" > "$HIVE_TEST_OUTPUT"
+exec sleep 60
+MOCK
+chmod +x "$tmp/bin/long-app"
+rm -f "$HIVE_TEST_OUTPUT"
+hive_write_launch_script "long-app" "$tmp/dbus" "$tmp/pid" > "$tmp/launch.sh"
+sh "$tmp/launch.sh" &
+supervisor=$!
+for _ in $(seq 1 100); do
+    [[ -s "$HIVE_TEST_OUTPUT" ]] && break
+    sleep 0.05
+done
+test -s "$HIVE_TEST_OUTPUT"
+app_pid=$(cat "$HIVE_TEST_OUTPUT")
+kill -TERM "$supervisor"
+status=0
+wait "$supervisor" || status=$?
+test "$status" = 143
+if kill -0 "$app_pid" 2>/dev/null; then
+    echo 'Remote application survived supervisor termination' >&2
+    kill -KILL "$app_pid" 2>/dev/null || true
+    exit 1
+fi
+echo 'Remote launch quoting and termination checks passed.'

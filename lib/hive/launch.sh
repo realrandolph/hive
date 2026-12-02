@@ -8,16 +8,44 @@ hive_shell_quote() {
 # Send the complex command as a script instead; Xpra only sees a simple path.
 hive_write_launch_script() {
     local command="$1" dbus_file="$2" body pid_file="${3:-}"
-    printf '%s\n' '#!/bin/sh' 'rm -f -- "$0"'
+    printf '%s\n' '#!/bin/sh' 'rm -f -- "$0"' 'umask 077'
+    # Xpra terminates its tracked child, which is this supervisor. Run the
+    # application and its private D-Bus daemon in a separate process group
+    # so the supervisor can terminate both, including subprocesses.
+    cat <<'SUPERVISOR'
+child=""
+stop_child() {
+    trap '' INT TERM HUP
+    if [ -n "$child" ]; then
+        /bin/kill -TERM -- "-$child" 2>/dev/null || /bin/kill -TERM "$child" 2>/dev/null || :
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            /bin/kill -0 -- "-$child" 2>/dev/null || break
+            sleep 0.2
+        done
+        /bin/kill -KILL -- "-$child" 2>/dev/null || :
+        wait "$child" 2>/dev/null || :
+    fi
+}
+trap 'stop_child; exit 143' TERM
+trap 'stop_child; exit 130' INT
+trap 'stop_child; exit 129' HUP
+SUPERVISOR
     if [[ -n "$pid_file" ]]; then
-        printf 'umask 077\nprintf "%%s\\n" "$$" > %s\n' "$(hive_shell_quote "$pid_file")"
+        printf 'printf "%%s\\n" "$$" > %s || exit 1\n' "$(hive_shell_quote "$pid_file")"
     fi
     if [[ -n "$dbus_file" ]]; then
         body='printf %s "$DBUS_SESSION_BUS_ADDRESS" > '"$(hive_shell_quote "$dbus_file")"'; exec '"$command"
-        printf 'exec dbus-run-session -- sh -c %s\n' "$(hive_shell_quote "$body")"
+        printf 'setsid dbus-run-session -- sh -c %s &\n' "$(hive_shell_quote "$body")"
     else
-        printf 'exec %s\n' "$command"
+        printf 'setsid sh -c %s &\n' "$(hive_shell_quote "exec $command")"
     fi
+    cat <<'SUPERVISOR'
+child=$!
+wait "$child"
+status=$?
+stop_child
+exit "$status"
+SUPERVISOR
 }
 run_on_worker() (
     set +euo pipefail
@@ -27,10 +55,20 @@ run_on_worker() (
 
     local LOG BRIDGE_PID="" XPRA_PID="" REMOTE_SESSION=""
     LOG=$(mktemp /tmp/run-on-worker.XXXXXX.log) || exit 1
+    exec 3>&2
 
     # A subshell keeps the cleanup trap and its local variables alive together.
     cleanup_launch() {
         trap - EXIT
+        trap '' INT TERM HUP
+        # Stop the owned remote session before deleting its identity marker.
+        # The PID marker prevents stopping unrelated sessions on reused displays.
+        if [[ "$REMOTE_SESSION" =~ ^/tmp/hive-launch\.[A-Za-z0-9]{10}$ && "$FREE_DISP" =~ ^[0-9]+$ ]]; then
+            if ! timeout --kill-after=2 8 ssh -o BatchMode=yes -o ConnectTimeout=3 "$WORKER" \
+                "pid=\$(cat $REMOTE_SESSION/pid 2>/dev/null) || exit 0; case \"\$pid\" in ''|*[!0-9]*) exit 1;; esac; kill -0 \"\$pid\" 2>/dev/null || exit 0; xpra stop :$FREE_DISP || ! kill -0 \"\$pid\" 2>/dev/null" >/dev/null 2>&1; then
+                printf 'Hive: could not confirm shutdown of %s display :%s.\n' "$WORKER" "$FREE_DISP" >&3
+            fi
+        fi
         if [[ -n "$BRIDGE_PID" ]]; then
             kill "$BRIDGE_PID" 2>/dev/null || true
             wait "$BRIDGE_PID" 2>/dev/null || true
@@ -253,7 +291,7 @@ run_on_worker() (
         show_error "Could not transfer remote launcher."
     fi
 
-    local XPRA_ARGS=(--ssh="ssh" --start-child="sh $REMOTE_LAUNCH" --exit-with-children --tray=no --system-tray=yes)
+    local XPRA_ARGS=(--ssh="ssh" --start-child="sh $REMOTE_LAUNCH" --exit-with-children --exit-with-client=yes --terminate-children=yes --tray=no --system-tray=yes)
     [[ -n "$ICON_PATH" ]] && XPRA_ARGS+=(--window-icon="$ICON_PATH")
 
     # Wait for a real client/server handshake, not just an Xpra client process.
