@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib/hive"))
-from file_share import remote_mount_command, sftp_command
+from file_share import remote_mount_command, sftp_command, sftp_environment
+from unittest.mock import patch
 
 
 class FileShareTests(unittest.TestCase):
@@ -16,6 +17,16 @@ class FileShareTests(unittest.TestCase):
         self.assertIn("--stdio", cmd)
         self.assertEqual(cmd[cmd.index("--vfs-cache-mode") + 1], "off")
         self.assertNotIn("--copy-links", cmd)
+        self.assertFalse(any(arg.startswith("--local-") for arg in cmd))
+        self.assertEqual(cmd[cmd.index("--poll-interval") + 1], "0")
+
+    def test_environment_disables_symlinks_and_overrides(self):
+        with patch.dict(os.environ, {"RCLONE_LOCAL_COPY_LINKS": "true", "RCLONE_VFS_CACHE_MODE": "full", "RCLONE_CONFIG": "/unsafe"}):
+            env = sftp_environment()
+            self.assertEqual(env["RCLONE_LOCAL_COPY_LINKS"], "false")
+            self.assertEqual(env["RCLONE_LOCAL_LINKS"], "false")
+            self.assertNotIn("RCLONE_VFS_CACHE_MODE", env)
+            self.assertNotIn("RCLONE_CONFIG", env)
 
     def test_mount_is_private_and_read_only(self):
         cmd = remote_mount_command("/tmp/hive-launch.ABC123def4/files")

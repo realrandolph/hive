@@ -38,9 +38,20 @@ sshfs :/ "$mount" -f -o passive,ro,auto_unmount,dir_cache=no
 def sftp_command(directory):
     # Explicit local backend, no user config, no symlink following, no disk cache.
     return ["rclone", "serve", "sftp", ":local:" + directory, "--stdio",
-            "--read-only", "--config", "/dev/null", "--local-copy-links=false",
-            "--vfs-cache-mode", "off",
-            "--dir-cache-time", "1s"]
+            "--read-only", "--config", "/dev/null",
+            "--vfs-cache-mode", "off", "--dir-cache-time", "1s",
+            "--poll-interval", "0"]
+
+
+def sftp_environment():
+    # Some distro rclone builds do not expose backend flags on the CLI.
+    # Use the backend's environment configuration instead. Ignore inherited
+    # rclone settings so they cannot broaden the share or enable caching.
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith("RCLONE_")}
+    env["RCLONE_LOCAL_COPY_LINKS"] = "false"
+    env["RCLONE_LOCAL_LINKS"] = "false"
+    return env
 
 
 def bridge(worker, directory, mount):
@@ -67,7 +78,8 @@ def bridge(worker, directory, mount):
         signal.signal(sig, stop)
     try:
         try:
-            children.append(subprocess.Popen(sftp_command(directory), stdin=read_a, stdout=write_b))
+            children.append(subprocess.Popen(sftp_command(directory), stdin=read_a, stdout=write_b,
+                                             env=sftp_environment()))
             children.append(subprocess.Popen(remote, stdin=read_b, stdout=write_a))
         finally:
             for fd in fds:
