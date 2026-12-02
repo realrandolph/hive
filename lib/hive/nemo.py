@@ -27,7 +27,7 @@ def atomic_write(path, text):
 
 
 def legacy_action(path, text):
-    if path.stem == "worker-local" and "Exec=xdg-open %F" in text:
+    if path.stem in {"worker-local", "run-on-worker-local"} and "Exec=xdg-open %F" in text:
         return True
     alias = path.stem.removeprefix("run-on-")
     return bool(ALIAS.fullmatch(alias) and re.search(
@@ -38,16 +38,28 @@ def legacy_action(path, text):
 def merge_layout(layout, desired, obsolete):
     if not isinstance(layout, dict) or not isinstance(layout.get("toplevel"), list):
         raise ValueError("Invalid Nemo layout: missing toplevel array")
-    managed = desired | obsolete
-    uuids = managed | {stem + "@untracked" for stem in managed}
+    # The editor uses complete filenames, despite the outdated format docs.
+    # Nemo 6.2-6.6 can free an invalid suffix-less UUID twice in C.
+    managed = desired | obsolete | {"worker-local", "run-on-worker-local"}
+    managed |= {"run-on-" + stem for stem in desired if ALIAS.fullmatch(stem)}
+    uuids = managed | {stem + suffix for stem in managed
+                       for suffix in ("@untracked", ".nemo_action")}
 
     def prune(nodes):
         result = []
         for node in nodes:
             if not isinstance(node, dict):
                 raise ValueError("Invalid Nemo layout node")
-            if node.get("type") == "action" and node.get("uuid") in uuids:
-                continue
+            if node.get("type") == "action":
+                uuid = node.get("uuid")
+                if uuid in uuids:
+                    continue
+                if not isinstance(uuid, str) or not uuid:
+                    raise ValueError("Invalid Nemo action identifier")
+                # Migrate legacy identifiers safely, retaining unrelated actions.
+                if not uuid.endswith(".nemo_action"):
+                    node["uuid"] = uuid.removesuffix("@untracked") + ".nemo_action"
+                node.setdefault("accelerator", None)
             if node.get("type") == "submenu":
                 children = node.get("children")
                 if not isinstance(children, list):
@@ -64,13 +76,15 @@ def merge_layout(layout, desired, obsolete):
                  and n.get("uuid") == MENU), None)
     if menu is None:
         menu = {"uuid": MENU, "type": "submenu", "position": len(root),
-                "user-label": MENU, "user-icon": None, "children": []}
+                "user-label": MENU, "user-icon": None, "accelerator": None, "children": []}
         root.append(menu)
     menu["user-label"] = MENU
+    menu.setdefault("accelerator", None)
     for stem in [LOCAL] + sorted(desired - {LOCAL}):
         menu["children"].append({
-            "uuid": stem + "@untracked", "type": "action",
+            "uuid": stem + ".nemo_action", "type": "action",
             "position": len(menu["children"]), "user-label": None, "user-icon": None,
+            "accelerator": None,
         })
     def positions(nodes):
         for i, node in enumerate(nodes):
@@ -83,7 +97,7 @@ def merge_layout(layout, desired, obsolete):
 
 def sync_nemo(workers, actions_dir, hive_script, config_home=None):
     config = Path(config_home or os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    # Nemo 6.2 and 6.4 load this path in nemo-action-manager.c.
+    # Nemo 6.2-6.6 load this path in nemo-action-manager.c.
     layout_path = config / "nemo" / "actions-tree.json"
     actions_dir.mkdir(parents=True, exist_ok=True)
     desired = {LOCAL: ("Local (Mint)", "Open locally on Linux Mint", "xdg-open %F")}
