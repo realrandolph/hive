@@ -44,6 +44,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: hive-linux-installer
@@ -59,12 +61,24 @@ jobs:
             [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
             tag="v$version"
           fi
-          # Reuse the README instructions for new and existing release notes.
-          sed -n '/^## Getting started$/,/^## Everyday use$/{ /^## Everyday use$/d; p; }' README.md > "$RUNNER_TEMP/hive-release-notes.md"
-          test -s "$RUNNER_TEMP/hive-release-notes.md"
+          notes="$RUNNER_TEMP/hive-release-notes.md"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$tag" --notes-file "$RUNNER_TEMP/hive-release-notes.md" --repo "$GITHUB_REPOSITORY"
+            python3 packaging/release-notes.py "$tag" "$tag" > "$notes"
+            gh release edit "$tag" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"
             echo "Refreshed release notes for $tag; published assets unchanged."
           else
-            gh release create "$tag" dist/hive-linux.tar.gz --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/hive-release-notes.md" --repo "$GITHUB_REPOSITORY"
+            python3 packaging/release-notes.py "$tag" "$GITHUB_SHA" > "$notes"
+            gh release create "$tag" dist/hive-linux.tar.gz --target "$GITHUB_SHA" --title "$tag" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"
           fi
+
+          # Backfill previously published releases documented in the changelog.
+          while IFS= read -r old; do
+            [[ "$old" != "$tag" ]] || continue
+            git rev-parse --verify "refs/tags/$old" >/dev/null 2>&1 || continue
+            gh release view "$old" --repo "$GITHUB_REPOSITORY" --json body,isDraft,isPrerelease > "$RUNNER_TEMP/old-release.json" || continue
+            jq -e '(.isDraft or .isPrerelease) | not' "$RUNNER_TEMP/old-release.json" >/dev/null || continue
+            python3 packaging/release-notes.py "$old" "$old" > "$notes"
+            if [[ "$(jq -r .body "$RUNNER_TEMP/old-release.json")" != "$(cat "$notes")" ]]; then
+              gh release edit "$old" --notes-file "$notes" --repo "$GITHUB_REPOSITORY"
+            fi
+          done < <(sed -n 's/^## \(v[0-9][0-9.]*\)$/\1/p' CHANGELOG.md)

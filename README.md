@@ -98,4 +98,6 @@ On the worker, copy [`setup-worker.sh`](setup-worker.sh) and run `bash setup-wor
 
 To build the installer yourself, run `bash packaging/build.sh` from the repository. The release package is `dist/hive-linux.tar.gz`, which preserves executable permissions. Run `bash tests/check.sh` for development checks.
 
+See [CHANGELOG.md](CHANGELOG.md) for version-specific changes.
+
 [AGPL-3.0 license](LICENSE).
