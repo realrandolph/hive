@@ -15,7 +15,14 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp"
 export XDG_CONFIG_HOME="$tmp/.config"
 export XDG_DATA_HOME="$tmp/.local/share"
-bash hive.sh --help | grep -q 'hive add-worker'
+bash hive.sh --help >"$tmp/help"
+grep -Fq 'hive add-worker' "$tmp/help"
+grep -Fq 'https://github.com/realrandolph/hive/releases/latest' "$tmp/help"
+grep -Fq 'bash hive-linux.run' "$tmp/help"
+grep -Fq 'tar -xzf hive-linux.tar.gz && bash hive-linux.run --worker' "$tmp/help"
+grep -Fq 'hive run worker-office xeyes' "$tmp/help"
+grep -Fq 'Run on...' "$tmp/help"
+grep -Fq 'Existing workers are kept' "$tmp/help"
 if bash hive.sh invalid-command >"$tmp/error" 2>&1; then
     echo "Unknown command unexpectedly succeeded" >&2
     exit 1

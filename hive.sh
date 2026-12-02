@@ -7,33 +7,58 @@ LOCAL_APPS_DIR="$HOME/.local/share/applications"
 
 show_help() {
     cat << 'EOF'
-hive - Manage remote GUI worker nodes over Xpra from Linux Mint
+Hive - Run apps on other computers from your Linux Mint desktop.
 
-USAGE:
-  hive install                          Set up the Linux Mint host and desktop integration
-  hive add-worker <name> <ip> [user]    Register and provision a new remote worker node
-  hive sync                             Refresh worker actions in Cinnamon menus
-  hive run <worker> <target>            Launch an app, file, or .desktop shortcut on a worker
-  hive --help                           Show this help and worker setup instructions
+COMMANDS
+  hive add-worker <name> <ip> [user]   Register a prepared worker
+  hive run <worker> <target>           Open an app, file or .desktop shortcut remotely
+  hive sync                            Refresh Cinnamon and Nemo menus
+  hive --help                          Show these instructions
 
-COMPATIBILITY SYMLINKS (created by 'hive install'):
-  run-on-worker <worker> <target>       Alias for 'hive run'
-  sync-worker-actions                   Alias for 'hive sync'
+INSTALL OR UPGRADE THE HOST (Linux Mint 22+, Cinnamon)
+  Download hive-linux.tar.gz from:
+    https://github.com/realrandolph/hive/releases/latest
+  In Nemo, right-click the archive and choose Extract Here.
+  Double-click hive-linux.run and choose Run if prompted.
+  Or open a terminal in its folder and run:
+    bash hive-linux.run
+  Run as your normal user, not with sudo. Existing workers are kept.
+  Open a new terminal and run hive --help to verify installation.
+  If hive is not found, run source ~/.bashrc and try again.
 
---------------------------------------------------------------------------------
-WORKER NODE SETUP (Run on each new Ubuntu/Debian or WSL2 worker first)
---------------------------------------------------------------------------------
-1. Copy setup-worker.sh to the worker and run it as your normal Linux user:
-     bash setup-worker.sh
+ADD A WORKER (Ubuntu, Debian or WSL2)
+  Copy hive-linux.tar.gz to the worker's Linux home folder.
+  Open a terminal there and run:
+    tar -xzf hive-linux.tar.gz && bash hive-linux.run --worker
 
-   The script installs dependencies, starts SSH, and configures UFW if needed.
+  The installer prepares the worker and prints its registration command.
+  Run that command on your Mint host. For example:
+    hive add-worker office 192.168.1.50 alice
+  Enter passwords when prompted. The worker must be reachable over SSH;
+  WSL2 may require Windows-side networking configuration.
 
-2. Back on Linux Mint, run the registration command printed by the script:
-     hive add-worker <Name> <IP> [remote-user]
+  Test the connection on your host (replace office with your worker name):
+    hive run worker-office xeyes
+  A window with two eyes that follow your mouse should appear.
 
-   You may be prompted for the worker's SSH and sudo passwords.
-   The worker must be reachable over SSH from Mint. WSL2 may require
-   Windows-side networking configuration.
+EVERYDAY USE
+  Right-click an app in the Cinnamon menu to run it on a worker.
+  Right-click a file in Nemo and choose Run on... to select a worker or
+  Local (Mint). Hive configures these menus automatically.
+  Files opened remotely are copied to the worker; edits are not synced back.
+
+  Examples:
+    hive run worker-office xeyes
+    hive run worker-office ~/Pictures/photo.jpg
+    hive sync
+
+SOURCE INSTALLATION AND COMPATIBILITY
+  hive install                 Install from a source checkout
+  run-on-worker <worker> <target>  Alias for hive run
+  sync-worker-actions              Alias for hive sync
+  Source-only worker setup: bash setup-worker.sh
+
+More information: https://github.com/realrandolph/hive#readme
 EOF
 }
 
