@@ -8,7 +8,15 @@ Unlike remote desktop software, Hive opens individual application windows rather
 
 **You need:** a Linux Mint computer with Cinnamon and Nemo 6.2 or newer (Mint 22 or newer), a reachable Ubuntu/Debian Linux or WSL2 worker, and sudo access on both. A worker is simply the computer that runs your applications.
 
-**On your Linux Mint computer:**
+**On your Linux Mint computer:** download `hive-linux.run` from [Releases](https://github.com/realrandolph/hive/releases) when available. In the download folder, run:
+
+```bash
+bash hive-linux.run
+```
+
+The same command upgrades an existing installation without re-registering workers. Do not run it with `sudo`; it requests privileges when needed.
+
+If no release is available yet, install from source:
 
 ```bash
 git clone https://github.com/realrandolph/hive.git
@@ -30,7 +38,7 @@ You should see Hive's command and setup instructions. If the command is not foun
 bash setup-worker.sh
 ```
 
-That's all you need to run on the worker. The script installs the required software, starts SSH, configures the firewall if needed, and prints the exact registration command for your Mint computer.
+Alternatively, copy the same release installer to the worker and run `bash hive-linux.run --worker`. Either method is a single setup command. The script installs the required software, starts SSH, configures the firewall if needed, and prints the exact registration command for your Mint computer.
 
 **Back on Mint:** run the registration command printed by the worker. It will look something like this:
 
@@ -68,6 +76,6 @@ Files are copied to the worker, not shared live. Edits made remotely are not aut
 
 `hive.sh` is the command-line entry point; `lib/hive/` contains launch, installation, worker registration, desktop integration and media bridge modules. `setup-worker.sh` prepares a worker and prints its registration command. The old installed commands `run-on-worker` and `sync-worker-actions` remain aliases.
 
-Run `bash tests/check.sh` for syntax and basic command checks. Real GUI forwarding requires a configured worker.
+Run `bash packaging/build.sh` to generate `dist/hive-linux.run` and `bash dist/hive-linux.run --check` to verify its contents. Tagged builds publish the installer and SHA-256 checksum to GitHub Releases. Run `bash tests/check.sh` for syntax and basic command checks. Real GUI forwarding requires a configured worker.
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE).
