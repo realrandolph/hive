@@ -33,7 +33,7 @@ SSH_EOF
             sudo add-apt-repository -y universe || true
         fi
         sudo apt-get update &&
-        sudo apt-get install -y xpra gtk3-nocsd xdg-utils mesa-utils eog playerctl &&
+        sudo apt-get install -y xpra gtk3-nocsd xdg-utils mesa-utils eog playerctl x11-apps &&
         DESK=$(basename "$(ls /usr/share/applications/*eog*.desktop | head -n1)") &&
         xdg-mime default "$DESK" image/png image/jpeg image/webp image/gif image/bmp &&
         if [ -f /etc/X11/Xsession.d/20x11-common_process-args ]; then
