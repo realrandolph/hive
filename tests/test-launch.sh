@@ -25,14 +25,7 @@ for bus in "$tmp/dbus" ''; do
     sh -n "$script"
     sh "$script"
     test ! -e "$script"
-    grep -Eq '^[0-9]+
-    test "$(cat "$HIVE_TEST_OUTPUT")" = "$file"
-    if [[ -n "$bus" ]]; then
-        test "$(cat "$bus")" = 'unix:path=/tmp/test-bus'
-    fi
-done
-echo 'Remote launch quoting checks passed.'
- "$tmp/pid"
+    grep -Eq '^[0-9]+$' "$tmp/pid"
     test "$(cat "$HIVE_TEST_OUTPUT")" = "$file"
     if [[ -n "$bus" ]]; then
         test "$(cat "$bus")" = 'unix:path=/tmp/test-bus'
