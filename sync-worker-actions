@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+DEST_DIR="$HOME/.local/share/applications"
+NEMO_DIR="$HOME/.local/share/nemo/actions"
+SSH_CFG="$HOME/.ssh/config"
+mkdir -p "$DEST_DIR" "$NEMO_DIR"
+
+# 1. Read all "Host worker-*" aliases from ~/.ssh/config
+mapfile -t WORKERS < <(awk '/^[[:space:]]*Host[[:space:]]+/ {for(i=2;i<=NF;i++) if($i ~ /^worker-/ && $i !~ /[*?]/) print $i}' "$SSH_CFG" 2>/dev/null | sort -u)
+[ "${#WORKERS[@]}" -eq 0 ] && exit 0
+
+# 2. Sync Nemo .nemo_action files and register them in Nemo's "Run on Worker" submenu
+for w in "${WORKERS[@]}"; do
+    action_file="$NEMO_DIR/run-on-${w}.nemo_action"
+    if [ ! -f "$action_file" ]; then
+        cat << NEMO_EOF > "$action_file"
+[Nemo Action]
+Name=${w}
+Comment=Launch application on ${w} via Xpra
+Exec=$HOME/.local/bin/run-on-worker ${w} %F
+Icon-Name=network-server
+Selection=s
+Extensions=any;
+NEMO_EOF
+    fi
+done
+
+
+# 3. Sync Cinnamon .desktop actions for all workers
+SRC_DIRS=(
+    "/usr/share/applications"
+    "/var/lib/flatpak/exports/share/applications"
+    "$HOME/.local/share/flatpak/exports/share/applications"
+)
+
+for dir in "${SRC_DIRS[@]}"; do
+    [ -d "$dir" ] || continue
+    for src in "$dir"/*.desktop; do
+        [ -f "$src" ] || continue
+        grep -q '^Type=Application' "$src" || continue
+        grep -q '^NoDisplay=true' "$src" && continue
+
+        base=$(basename "$src")
+        dest="$DEST_DIR/$base"
+        [ -f "$dest" ] || cp "$src" "$dest"
+
+        for w in "${WORKERS[@]}"; do
+            act_id="RunOn_${w//[^a-zA-Z0-9]/_}"
+            if ! grep -q "^\[Desktop Action ${act_id}\]" "$dest"; then
+                if grep -q '^Actions=' "$dest"; then
+                    sed -i "s/^Actions=/Actions=${act_id};/" "$dest"
+                else
+                    sed -i "/^\[Desktop Entry\]/a Actions=${act_id};" "$dest"
+                fi
+                printf '\n[Desktop Action %s]\nName=Run on %s\nIcon=video-display\nExec=%s/.local/bin/run-on-worker %s %s\n' "$act_id" "$w" "$HOME" "$w" "$dest" >> "$dest"
+            fi
+        done
+    done
+done
+
+update-desktop-database "$DEST_DIR"
