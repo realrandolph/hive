@@ -6,7 +6,17 @@ Use your other computers to run apps without leaving your Linux Mint desktop. Hi
 
 You'll need a Linux Mint 22 or newer computer running Cinnamon (the **host**) and a reachable Ubuntu, Debian or WSL2 computer (the **worker**). You need administrator (sudo) access on both.
 
-### 1. Install Hive on your host
+### 1. Install or upgrade Hive on your host
+
+Copy and paste this single command into a terminal on Linux Mint to download, extract and install the latest published release:
+
+```bash
+(tmp=$(mktemp -d) && trap 'rm -rf -- "$tmp"' EXIT && curl -fL https://github.com/realrandolph/hive/releases/latest/download/hive-linux.tar.gz -o "$tmp/hive-linux.tar.gz" && tar -xzf "$tmp/hive-linux.tar.gz" -C "$tmp" && bash "$tmp/hive-linux.run")
+```
+
+The command uses a private temporary directory and removes the downloaded installer when finished. Run as your normal user; the installer prompts for sudo when needed. Existing worker registrations are preserved.
+
+Alternatively, for a graphical installation:
 
 Download **`hive-linux.tar.gz`** from the Assets section of the [latest release](https://github.com/realrandolph/hive/releases/latest). Open your Downloads folder in Nemo, right-click the archive and select **Extract Here**. Open the extracted folder if one is created, double-click `hive-linux.run`, and choose **Run** or **Run in Terminal** if prompted.
 
